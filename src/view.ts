@@ -73,7 +73,7 @@ export function clock(ms: number | null | undefined): string {
 }
 
 export function statusText(v: ViewState): string {
-  if (!v.config.enabled) return "Off: HDMI-CEC works as usual";
+  if (!v.config.enabled) return "Off: the TV wakes after every wake, as SteamOS does";
   switch (v.state) {
     case "blocking": {
       const at = clock(v.since);
@@ -82,7 +82,7 @@ export function statusText(v: ViewState): string {
     case "armed":
       return "Going to sleep";
     default:
-      return "Ready: the TV is only left alone after a network wake";
+      return "On: the TV is left alone after network wakes";
   }
 }
 

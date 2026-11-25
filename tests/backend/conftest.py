@@ -14,7 +14,7 @@ import pytest
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "py_modules"))
 
-from wakeguard.engine import Engine  # noqa: E402
+from cecassist.engine import Engine  # noqa: E402
 
 BOOT = "boot-1"
 
@@ -201,7 +201,7 @@ async def started(config=None, host=None):
 def decky(tmp_path, monkeypatch):
     home = tmp_path / "home"
     decky_home = home / "homebrew"
-    settings = decky_home / "settings" / "cec-wake-guard"
+    settings = decky_home / "settings" / "cec-assist"
     settings.mkdir(parents=True)
 
     mod = types.ModuleType("decky")
@@ -209,13 +209,25 @@ def decky(tmp_path, monkeypatch):
     mod.DECKY_USER_HOME = str(home)
     mod.DECKY_HOME = str(decky_home)
     mod.DECKY_PLUGIN_SETTINGS_DIR = str(settings)
-    mod.logger = logging.getLogger("cec-wake-guard-test")
+    mod.logger = logging.getLogger("cec-assist-test")
     mod.emitted = []
 
     async def emit(event, *args):
         mod.emitted.append((event, *args))
 
+    def migrate_settings(*paths):
+        import shutil
+
+        moved = {}
+        for p in paths:
+            if os.path.isfile(p):
+                dest = os.path.join(mod.DECKY_PLUGIN_SETTINGS_DIR, os.path.basename(p))
+                shutil.move(p, dest)
+                moved[p] = dest
+        return moved
+
     mod.emit = emit
+    mod.migrate_settings = migrate_settings
     monkeypatch.setitem(sys.modules, "decky", mod)
     monkeypatch.syspath_prepend(ROOT)
     sys.modules.pop("main", None)

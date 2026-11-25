@@ -40,12 +40,12 @@ jobs:
 
       - name: Checksum
         working-directory: out
-        run: sha256sum cec-wake-guard.zip > SHA256SUMS
+        run: sha256sum cec-assist.zip > SHA256SUMS
 
       - name: Record build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: out/cec-wake-guard.zip
+          subject-path: out/cec-assist.zip
 
       - name: Write release notes
         run: |
@@ -60,7 +60,7 @@ jobs:
             echo "This zip was built by GitHub Actions from the source code of this release. To check:"
             echo
             echo '```sh'
-            echo "gh attestation verify cec-wake-guard.zip --repo $GITHUB_REPOSITORY"
+            echo "gh attestation verify cec-assist.zip --repo $GITHUB_REPOSITORY"
             echo "sha256sum -c SHA256SUMS"
             echo '```'
           } > out/NOTES.md
@@ -70,6 +70,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" out/cec-wake-guard.zip out/SHA256SUMS \
-            --title "CEC Wake Guard $GITHUB_REF_NAME" \
+          gh release create "$GITHUB_REF_NAME" out/cec-assist.zip out/SHA256SUMS \
+            --title "CEC Assist $GITHUB_REF_NAME" \
             --notes-file out/NOTES.md

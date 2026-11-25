@@ -1,4 +1,4 @@
-"""CEC Wake Guard's decision-making.
+"""CEC Assist's decision-making.
 
 Kept free of any system access so it can be tested in isolation. Everything
 it needs from the machine (installing the D-Bus block, calling cecd, watching
@@ -421,7 +421,7 @@ class Engine:
         if not await self.host.install_guard() and not self.host.guard_installed():
             self._warn("guard-failed", GUARD_FAILED)
             self.host.log("error", f"{reason}; couldn't block the TV wake")
-            self.host.notify("CEC Wake Guard", "Couldn't block the TV wake")
+            self.host.notify("CEC Assist", "Couldn't block the TV wake")
             self.config["block"] = None
             await self._save()
             self.state, self.reason, self.since = "idle", "", None
@@ -434,7 +434,7 @@ class Engine:
         self.state, self.reason, self.since = "blocking", reason, since
         if was != "blocking":
             self.host.log("info", f"{reason}; blocking the TV wake")
-            self.host.notify("CEC Wake Guard", "TV left alone (network wake)")
+            self.host.notify("CEC Assist", "TV left alone (network wake)")
 
     async def _unblock(self, reason: str, wake_tv: bool) -> None:
         was = self.state
@@ -447,7 +447,7 @@ class Engine:
             # start, or the Restore button.
             self._warn("release-failed", RELEASE_FAILED)
             self.host.log("error", f"{reason}; couldn't remove the block")
-            self.host.notify("CEC Wake Guard", "Couldn't restore HDMI-CEC")
+            self.host.notify("CEC Assist", "Couldn't restore HDMI-CEC")
             self.state = "blocking"
             self.reason = "Couldn't restore HDMI-CEC"
             return
@@ -464,7 +464,7 @@ class Engine:
             ok, message = await self.host.call_wake()
             self.host.log("info" if ok else "warning", f"Wake TV: {'ok' if ok else 'failed'} {message}".strip())
             if was == "blocking" or not ok:
-                self.host.notify("CEC Wake Guard", "TV woken" if ok else "Couldn't wake the TV")
+                self.host.notify("CEC Assist", "TV woken" if ok else "Couldn't wake the TV")
 
     async def _update_sleep_hook(self) -> None:
         want = self.config["enabled"] and self.config["armBeforeSleep"]

@@ -1,10 +1,10 @@
 # Changelog
 
-All notable changes to CEC Wake Guard are listed here.
+All notable changes to CEC Assist are listed here.
 
 ## [0.1.0] - Unreleased
 
-First version.
+First version. Developed as **CEC Wake Guard** and renamed before release, as the plugin grew from one fix into a general HDMI-CEC helper. Installing CEC Assist takes over CEC Wake Guard's settings and removes the files and sleep lock it left behind; uninstall CEC Wake Guard afterwards.
 
 ### Added
 

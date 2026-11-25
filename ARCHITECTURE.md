@@ -1,10 +1,10 @@
-# How CEC Wake Guard works
+# How CEC Assist works
 
 This is a guide to the code: what each part does, how they fit together, and why it's built this way. It's written to be read top to bottom, by someone who has never seen the code.
 
 ## The idea in one paragraph
 
-After every wake, SteamOS turns the TV on in two ways: Valve's CEC service, `cecd`, wakes it by itself when it becomes active again (its `wake_tv` setting), and `steamos-manager` calls `cecd`'s `Wake()` over D-Bus. If the TV doesn't answer, `cecd` also puts the machine back to sleep (its `allow_standby` setting). CEC Wake Guard works out what woke the machine from the kernel's wakeup counters. If it was the network, it blocks both: a D-Bus policy refuses that one `Wake()` call, and a drop-in config file turns off `cecd`'s own `wake_tv` and `allow_standby`, so the TV is left alone and the machine stays awake. Then it watches for someone using the machine. When that happens, it removes both and calls `Wake()` itself. Everything else in the code exists to make those steps reliable.
+CEC Assist does two separate things. **Keep address 4 free** adds a one-line `cecd` drop-in so the Steam Machine registers on HDMI-CEC as a recording device (address 1) and can't take an Apple TV's address (see […another player shares the TV](#another-player-shares-the-tv)). The **wake guard**, which most of the code is about, works like this. After every wake, SteamOS turns the TV on in two ways: Valve's CEC service, `cecd`, wakes it by itself when it becomes active again (its `wake_tv` setting), and `steamos-manager` calls `cecd`'s `Wake()` over D-Bus. If the TV doesn't answer, `cecd` also puts the machine back to sleep (its `allow_standby` setting). CEC Assist works out what woke the machine from the kernel's wakeup counters. If it was the network, it blocks both: a D-Bus policy refuses that one `Wake()` call, and a drop-in config file turns off `cecd`'s own `wake_tv` and `allow_standby`, so the TV is left alone and the machine stays awake. Then it watches for someone using the machine. When that happens, it removes both and calls `Wake()` itself. Everything else in the code exists to make those steps reliable.
 
 ## The parts
 
@@ -17,8 +17,8 @@ flowchart LR
     BUS["D-Bus"]
     CECD["cecd"]
     SOM["steamos-manager"]
-    POLICY["/etc/dbus-1/…/zz-cec-wake-guard.conf"]
-    DROPIN["~/.config/cecd/config.d/zz-cec-wake-guard.toml"]
+    POLICY["/etc/dbus-1/…/zz-cec-assist.conf"]
+    DROPIN["~/.config/cecd/config.d/zz-cec-assist.toml"]
   end
 
   subgraph Backend["Backend (Python, root)"]
@@ -50,15 +50,15 @@ flowchart LR
 
 | File                             | What it does                                                                                                                                                                                                                                                                                                                                                   |
 | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `py_modules/wakeguard/engine.py` | **Makes every decision.** It receives events ("about to sleep", "woke up with these counters", "a button was pressed", "the user turned this off") and decides what to do. It never touches the machine directly. Everything it needs it asks for through a small interface called `Host`. That's what makes it testable: the tests give it a pretend machine. |
-| `py_modules/wakeguard/system.py` | **Talks to the machine:** reads and classifies wakeup sources, finds `cecd` on D-Bus, writes and removes the policy file, pauses `cecd`, watches input devices, and listens to logind. Programs only run through `run`/`spawn`, which refuse anything but `busctl`, `systemd-inhibit` and `pgrep`.                                                             |
-| `py_modules/wakeguard/config.py` | **The settings file:** validates everything loaded or saved, and writes it in a way that can't leave it half-written.                                                                                                                                                                                                                                          |
+| `py_modules/cecassist/engine.py` | **Makes every decision.** It receives events ("about to sleep", "woke up with these counters", "a button was pressed", "the user turned this off") and decides what to do. It never touches the machine directly. Everything it needs it asks for through a small interface called `Host`. That's what makes it testable: the tests give it a pretend machine. |
+| `py_modules/cecassist/system.py` | **Talks to the machine:** reads and classifies wakeup sources, finds `cecd` on D-Bus, writes and removes the policy file, pauses `cecd`, watches input devices, and listens to logind. Programs only run through `run`/`spawn`, which refuse anything but `busctl`, `systemd-inhibit` and `pgrep`.                                                             |
+| `py_modules/cecassist/config.py` | **The settings file:** validates everything loaded or saved, and writes it in a way that can't leave it half-written.                                                                                                                                                                                                                                          |
 | `main.py`                        | **Connects things.** It gives the engine the real machine (`SystemHost`), runs the two loops that notice sleep and wake, and exposes the methods the panel calls.                                                                                                                                                                                              |
 | `src/index.tsx`                  | **The panel** in the Quick Access Menu: status, the last wake, the settings and the test buttons.                                                                                                                                                                                                                                                              |
 | `src/view.ts`                    | The panel's text, kept separate so it can be tested.                                                                                                                                                                                                                                                                                                           |
 | `src/steam.ts`                   | Small wrappers around the Steam APIs that report controller input.                                                                                                                                                                                                                                                                                             |
 | `src/host.ts`                    | Connects the panel to the backend's methods and events.                                                                                                                                                                                                                                                                                                        |
-| `scripts/check_safety.py`        | Fails the build if CEC Wake Guard ever gains abilities it shouldn't have. See [SECURITY.md](SECURITY.md).                                                                                                                                                                                                                                                      |
+| `scripts/check_safety.py`        | Fails the build if CEC Assist ever gains abilities it shouldn't have. See [SECURITY.md](SECURITY.md).                                                                                                                                                                                                                                                          |
 
 Unlike Gaugeshift, the decisions live in the **backend**. The block has to be in place within about three seconds of waking, before `steamos-manager` acts, and it has to work even if Steam's own UI is slow to come back or the panel is never opened.
 
@@ -87,8 +87,8 @@ Arming before sleep means the block is already in place when the machine wakes, 
 
 #### The block, in two parts
 
-- **D-Bus policy** `/etc/dbus-1/session.d/zz-cec-wake-guard.conf` (or `system.d` if `cecd` is on the system bus): a mandatory `deny` for `Wake` on `cecd`. The bus is told to reload.
-- **`cecd` drop-in** `~/.config/cecd/config.d/zz-cec-wake-guard.toml` (only when `cecd` runs as a user service, as on SteamOS 3.10): `wake_tv = false` and `allow_standby = false`. It sorts after `steamos-manager`'s `99-steamos-manager.toml`, where Steam's own settings go, so it wins. `cecd` is told to reload its config. The plugin runs as root, so it writes the file through directory descriptors opened with `O_NOFOLLOW` (a symlink can't redirect it), as the user's file, atomically.
+- **D-Bus policy** `/etc/dbus-1/session.d/zz-cec-assist.conf` (or `system.d` if `cecd` is on the system bus): a mandatory `deny` for `Wake` on `cecd`. The bus is told to reload.
+- **`cecd` drop-in** `~/.config/cecd/config.d/zz-cec-assist.toml` (only when `cecd` runs as a user service, as on SteamOS 3.10): `wake_tv = false` and `allow_standby = false`. It sorts after `steamos-manager`'s `99-steamos-manager.toml`, where Steam's own settings go, so it wins. `cecd` is told to reload its config. The plugin runs as root, so it writes the file through directory descriptors opened with `O_NOFOLLOW` (a symlink can't redirect it), as the user's file, atomically.
 
 Both were found by testing on a Steam Machine: with only the D-Bus policy, `cecd` still woke the TV by itself, then put the machine back to sleep because the TV didn't answer.
 
@@ -134,7 +134,7 @@ The policy stays in place through the sleep, and the next wake decides again: an
 
 On HDMI-CEC every device has a logical address. Playback devices (the Steam Machine, an Apple TV, …) can use 4, 8 or 11, and take the first one nobody answers on. The Steam Machine registers again every time the TV turns off or on. If an Apple TV holding address 4 is asleep and doesn't answer at that moment, the Steam Machine takes 4. When the Apple TV wakes it still thinks 4 is its own, so it effectively drops off HDMI-CEC, and its remote can no longer switch the TV. This was seen on a Steam Machine with an LG TV and an Apple TV, after a day of sleep/wake testing with the TV off. Restarting the Apple TV fixed it until the next time.
 
-**Keep address 4 free** (on by default, separate from the wake guard) adds a second `cecd` drop-in, `~/.config/cecd/config.d/zz-cec-wake-guard-address.toml`, with `logical_address = "record"`. `cecd` then registers as a recording device, which uses address 1, so it never competes with players. Libraries such as libCEC (Kodi) default to the same type for the same reason. Tested with the LG and Apple TV: each remote switches the TV, the Steam button switches it back, and the TV remote still controls Steam.
+**Keep address 4 free** (on by default, separate from the wake guard) adds a second `cecd` drop-in, `~/.config/cecd/config.d/zz-cec-assist-address.toml`, with `logical_address = "record"`. `cecd` then registers as a recording device, which uses address 1, so it never competes with players. Libraries such as libCEC (Kodi) default to the same type for the same reason. Tested with the LG and Apple TV: each remote switches the TV, the Steam button switches it back, and the TV remote still controls Steam.
 
 The file is added when the plugin starts and the setting is on, and removed only when the setting is turned off or the plugin is uninstalled. Removing it reloads `cecd`, which makes the Steam Machine register again, the very moment it could take address 4, so it's not removed on every unload or update.
 
@@ -147,7 +147,7 @@ The file is added when the plugin starts and the setting is on, and removed only
 - **All decisions in one place.** `engine.py` contains every rule about _what_ should happen, and nothing about _how_ to touch the machine. That's what lets about 60 scenario tests and thousands of randomized sequences check the decisions without a Steam Machine.
 - **Stable frontend methods.** The backend methods the panel calls (`get_state`, `set_setting`, …) must keep their names across versions, because during an update the old frontend may still call the new backend.
 
-## The parts of SteamOS CEC Wake Guard relies on
+## The parts of SteamOS CEC Assist relies on
 
 None of these are officially documented by Valve, so a SteamOS update could change them. Each is used in one place, so a fix would be small:
 
@@ -166,8 +166,8 @@ None of these are officially documented by Valve, so a SteamOS update could chan
 
 See **Development** in the [README](README.md#development) for the commands. A good order to read the code:
 
-1. Start with `py_modules/wakeguard/engine.py` from `_resume` downwards: that's the heart of it.
+1. Start with `py_modules/cecassist/engine.py` from `_resume` downwards: that's the heart of it.
 2. Read `tests/backend/test_engine.py` next to it. Each test is a short story of one situation, played against `FakeHost` in `tests/backend/conftest.py`, which includes a pretend `steamos-manager` that calls `Wake()` after each resume.
 3. Then `system.py`, `main.py`, and the frontend in `src/`.
 
-When changing behavior, add or change a test in `tests/backend/test_engine.py` first, and run the checks. If the stress tests in `tests/backend/test_stress.py` fail, Hypothesis prints the shortest sequence of events that breaks one of CEC Wake Guard's promises. Replay it as a normal test to fix it.
+When changing behavior, add or change a test in `tests/backend/test_engine.py` first, and run the checks. If the stress tests in `tests/backend/test_stress.py` fail, Hypothesis prints the shortest sequence of events that breaks one of CEC Assist's promises. Replay it as a normal test to fix it.

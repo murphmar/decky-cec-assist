@@ -15,7 +15,7 @@ const steamInput = callable<[detail: string], void>("steam_input");
 const backendLog = callable<[level: string, message: string], void>("log");
 
 export function log(level: "info" | "warning" | "error", message: string) {
-  const line = `[CEC Wake Guard] ${message}`;
+  const line = `[CEC Assist] ${message}`;
   if (level === "error") console.error(line);
   else if (level === "warning") console.warn(line);
   else console.log(line);

@@ -56,13 +56,15 @@ const wake = (over: Partial<WakeReport> = {}): WakeReport => ({
 
 describe("statusText", () => {
   it("describes each state", () => {
-    expect(statusText(view())).toBe("Ready: the TV is only left alone after a network wake");
+    expect(statusText(view())).toBe("On: the TV is left alone after network wakes");
     expect(statusText(view({ state: "armed" }))).toBe("Going to sleep");
     expect(statusText(view({ state: "blocking", since: at(9, 7), reason: "Woken by network" }))).toBe(
       "Leaving the TV alone since 09:07 (Woken by network)",
     );
     expect(statusText(view({ state: "blocking" }))).toBe("Leaving the TV alone (network wake)");
-    expect(statusText(view({ config: { ...config, enabled: false } }))).toBe("Off: HDMI-CEC works as usual");
+    expect(statusText(view({ config: { ...config, enabled: false } }))).toBe(
+      "Off: the TV wakes after every wake, as SteamOS does",
+    );
   });
 });
 

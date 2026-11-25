@@ -4,7 +4,7 @@ Hypothesis generates thousands of random sequences of events: sleeps ending
 in network, person or unknown wakes, input arriving, settings changing, the
 panel's buttons, the plugin restarting or crashing, the machine rebooting,
 cecd disappearing, and the block failing to install or come off. After every
-step it checks CEC Wake Guard's promises. When a sequence breaks one, it's
+step it checks CEC Assist's promises. When a sequence breaks one, it's
 shrunk to the shortest sequence that still does.
 
 STRESS_RUNS sets how many sequences to try (CI uses more than local runs).
@@ -15,18 +15,18 @@ from __future__ import annotations
 import asyncio
 import os
 
+from cecassist.config import TOGGLES, normalize_config
+from cecassist.engine import Engine
 from conftest import BEFORE, FakeHost
 from hypothesis import HealthCheck, settings
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
-from wakeguard.config import TOGGLES, normalize_config
-from wakeguard.engine import Engine
 
 RUNS = int(os.environ.get("STRESS_RUNS", "300"))
 SOURCES = ("nic", "usb", "acpi")
 
 
-class WakeGuardMachine(RuleBasedStateMachine):
+class CecAssistMachine(RuleBasedStateMachine):
     def __init__(self):
         super().__init__()
         self.loop = asyncio.new_event_loop()
@@ -216,13 +216,13 @@ class WakeGuardMachine(RuleBasedStateMachine):
         assert view["state"] in ("idle", "armed", "blocking")
 
 
-WakeGuardMachine.TestCase.settings = settings(
+CecAssistMachine.TestCase.settings = settings(
     max_examples=RUNS,
     stateful_step_count=40,
     deadline=None,
     suppress_health_check=[HealthCheck.too_slow],
 )
-TestWakeGuard = WakeGuardMachine.TestCase
+TestCecAssist = CecAssistMachine.TestCase
 
 
 def test_starts_clean():

@@ -3,7 +3,7 @@ import { onControllerButton, throttle } from "../../src/steam";
 
 const g = globalThis as Record<string, unknown>;
 
-/** A pretend Steam client with just the input APIs CEC Wake Guard uses. */
+/** A pretend Steam client with just the input APIs CEC Assist uses. */
 function fakeSteam(apis: { state?: boolean; messages?: boolean; throws?: boolean } = { state: true, messages: true }) {
   const callbacks: Record<string, (...args: unknown[]) => void> = {};
   const unregister = vi.fn();

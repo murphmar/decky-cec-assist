@@ -20,22 +20,22 @@ body:
     id: devices
     attributes:
       label: Devices
-      description: The machine running CEC Wake Guard, the TV (and any receiver/soundbar), and what sent the wake (Steam Link, Moonlight, a WoL app, …).
+      description: The machine running CEC Assist, the TV (and any receiver/soundbar), and what sent the wake (Steam Link, Moonlight, a WoL app, …).
     validations:
       required: true
   - type: input
     id: versions
     attributes:
       label: Versions
-      description: CEC Wake Guard version, SteamOS version and channel (Stable/Beta/Preview), Decky Loader version.
+      description: CEC Assist version, SteamOS version and channel (Stable/Beta/Preview), Decky Loader version.
     validations:
       required: true
   - type: textarea
     id: log
     attributes:
-      label: CEC Wake Guard log
+      label: CEC Assist log
       description: |
-        The newest file in `~/homebrew/logs/cec-wake-guard/` on the machine running CEC Wake Guard.
+        The newest file in `~/homebrew/logs/cec-assist/` on the machine running CEC Assist.
         In Desktop Mode you can open that folder in Dolphin (show hidden files with Ctrl+H).
       render: text
     validations:

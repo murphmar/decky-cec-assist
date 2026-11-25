@@ -11,7 +11,7 @@ from conftest import BEFORE, BY_NETWORK
 
 
 class FakeSystem:
-    """Replaces the machine-facing parts of wakeguard.system."""
+    """Replaces the machine-facing parts of cecassist.system."""
 
     def __init__(self):
         self.counts = BEFORE
@@ -21,11 +21,12 @@ class FakeSystem:
         self.watching = False
         self.held = False
         self.sleep_callback = None
+        self.legacy_ok = True
 
 
 @pytest.fixture
 def fake(main, monkeypatch):
-    from wakeguard import system
+    from cecassist import system
 
     f = FakeSystem()
     monkeypatch.setattr(system, "read_wakeup_sources", lambda: f.counts)
@@ -41,6 +42,10 @@ def fake(main, monkeypatch):
 
         def wakes_tv(self):
             return True
+
+        def remove_legacy(self):
+            f.legacy_removed = getattr(f, "legacy_removed", 0) + 1
+            return f.legacy_ok
 
         def set_address_override(self, on):
             f.address = on
@@ -135,7 +140,7 @@ def test_lifecycle_and_network_wake(main, fake, decky):
         assert fake.wakes == 1 and not fake.guard
 
         events = [e[0] for e in decky.emitted]
-        assert "state" in events and ("notify", "CEC Wake Guard", "TV left alone (network wake)") in decky.emitted
+        assert "state" in events and ("notify", "CEC Assist", "TV left alone (network wake)") in decky.emitted
 
         saved = json.load(open(os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "config.json")))
         assert saved["block"] is None
@@ -183,7 +188,7 @@ def test_frontend_methods(main, fake, decky):
 
 
 def test_clock_loop_survives_errors(main, fake, monkeypatch):
-    from wakeguard import system
+    from cecassist import system
 
     async def go():
         plugin = main.Plugin()
@@ -217,3 +222,45 @@ def test_uninstall_cleans_up(main, fake):
 
 def test_unload_before_start(main):
     asyncio.run(main.Plugin()._unload())
+
+
+def test_removes_cec_wake_guard_leftovers_after_starting(main, fake, decky, caplog):
+    async def go():
+        plugin = main.Plugin()
+        await plugin._main()
+        assert fake.legacy_removed == 1
+        await plugin._unload()
+        fake.legacy_ok = False
+        plugin = main.Plugin()
+        await plugin._main()
+        await plugin._unload()
+
+    asyncio.run(go())
+    assert "Couldn't remove every file left by CEC Wake Guard" in caplog.text
+
+
+def test_migrates_settings_from_cec_wake_guard(main, decky):
+    import json as _json
+
+    old_dir = os.path.join(decky.DECKY_HOME, "settings", "cec-wake-guard")
+    os.makedirs(old_dir)
+    with open(os.path.join(old_dir, "config.json"), "w") as fh:
+        _json.dump({"enabled": False, "keepAddress4Free": True}, fh)
+    plugin = main.Plugin()
+    asyncio.run(plugin._migration())
+    with open(plugin.config_path) as fh:
+        assert _json.load(fh)["enabled"] is False
+    assert not os.path.exists(os.path.join(old_dir, "config.json"))
+
+
+def test_never_migrates_over_newer_settings(main, decky):
+    old_dir = os.path.join(decky.DECKY_HOME, "settings", "cec-wake-guard")
+    os.makedirs(old_dir)
+    with open(os.path.join(old_dir, "config.json"), "w") as fh:
+        fh.write('{"enabled": false}')
+    plugin = main.Plugin()
+    with open(plugin.config_path, "w") as fh:
+        fh.write('{"enabled": true}')
+    asyncio.run(plugin._migration())
+    with open(plugin.config_path) as fh:
+        assert '"enabled": true' in fh.read()

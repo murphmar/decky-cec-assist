@@ -1,4 +1,4 @@
-"""The parts of CEC Wake Guard that touch the machine.
+"""The parts of CEC Assist that touch the machine.
 
 None of what's used here is documented by Valve, so everything is defensive.
 Each piece is small and used in one place, so a SteamOS change means a small
@@ -30,7 +30,7 @@ CEC_DEST = "com.steampowered.CecDaemon1"
 CEC_PATH = "/com/steampowered/CecDaemon1/Daemon"
 CEC_IFACE = "com.steampowered.CecDaemon1.Daemon1"
 
-POLICY_FILENAME = "zz-cec-wake-guard.conf"
+POLICY_FILENAME = "zz-cec-assist.conf"
 POLICY_DIRS = {"system": "/etc/dbus-1/system.d", "user": "/etc/dbus-1/session.d"}
 
 # A "mandatory" policy applies after every other rule, so this deny wins even
@@ -39,7 +39,7 @@ POLICY_DIRS = {"system": "/etc/dbus-1/system.d", "user": "/etc/dbus-1/session.d"
 # for calls sent without an interface.
 POLICY_XML = f"""<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-BUS Bus Configuration 1.0//EN"
  "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
-<!-- Added by the CEC Wake Guard Decky plugin while it blocks the TV wake
+<!-- Added by the CEC Assist Decky plugin while it blocks the TV wake
      after a network (Wake-on-LAN) wake. It removes this file itself; deleting
      it by hand is safe. -->
 <busconfig>
@@ -54,8 +54,8 @@ CEC_CONFIG_IFACE = "com.steampowered.CecDaemon1.Config1"
 # cecd's drop-in config folder, under the home of the user it runs as. Files
 # are read in name order, so "zz-" comes after steamos-manager's "99-".
 CECD_CONFIG_PARTS = (".config", "cecd", "config.d")
-CECD_OVERRIDE_NAME = "zz-cec-wake-guard.toml"
-CECD_OVERRIDE = """# Added by the CEC Wake Guard Decky plugin while it leaves the TV alone after
+CECD_OVERRIDE_NAME = "zz-cec-assist.toml"
+CECD_OVERRIDE = """# Added by the CEC Assist Decky plugin while it leaves the TV alone after
 # a network (Wake-on-LAN) wake. It removes this file itself; deleting it by
 # hand is safe.
 wake_tv = false
@@ -65,15 +65,20 @@ allow_standby = false
 # A second drop-in, kept for as long as "Keep address 4 free" is on: cecd
 # registers as a recording device, which uses CEC address 1, so it can't take
 # address 4 from an Apple TV or other player that's asleep.
-CECD_ADDRESS_NAME = "zz-cec-wake-guard-address.toml"
-CECD_ADDRESS = """# Added by the CEC Wake Guard Decky plugin ("Keep address 4 free"): register
+CECD_ADDRESS_NAME = "zz-cec-assist-address.toml"
+
+# Files written by this plugin's earlier name, CEC Wake Guard, removed at
+# start-up so an upgrade leaves nothing behind.
+LEGACY_POLICY_FILENAME = "zz-cec-wake-guard.conf"
+LEGACY_CECD_NAMES = ("zz-cec-wake-guard.toml", "zz-cec-wake-guard-address.toml")
+CECD_ADDRESS = """# Added by the CEC Assist Decky plugin ("Keep address 4 free"): register
 # as a recording device (CEC address 1) instead of a playback device
 # (address 4), so other players keep their address. Turn the setting off in
 # the plugin, or delete this file, to go back to SteamOS's default.
 logical_address = "record"
 """
 
-# Every program CEC Wake Guard may run. scripts/check_safety.py checks this list.
+# Every program CEC Assist may run. scripts/check_safety.py checks this list.
 ALLOWED_PROGRAMS = ("busctl", "systemd-inhibit", "pgrep")
 
 LOGIND_MATCH = (
@@ -495,6 +500,41 @@ class Cecd:
         # cecd as a user service reads its config from the user's home.
         return self.install_override() if self.bus == "user" else True
 
+    def remove_legacy(self) -> bool:
+        """Removes files left by CEC Wake Guard, this plugin's earlier name.
+
+        Run after the plugin's own files are in place, so cecd never reloads
+        without the recording-device setting (and briefly takes address 4).
+        """
+        ok = True
+        for bus, directory in POLICY_DIRS.items():
+            path = os.path.join(directory, LEGACY_POLICY_FILENAME)
+            if not os.path.exists(path):
+                continue
+            try:
+                os.remove(path)
+            except OSError:
+                ok = False
+                continue
+            if bus == "user" and self.uid is None:
+                self.find()
+            ok = self._reload(bus) and ok
+        owner = self._owner()
+        directory = self._config_dir()
+        if owner and directory:
+            removed = False
+            for name in LEGACY_CECD_NAMES:
+                if not os.path.lexists(os.path.join(directory, name)):
+                    continue
+                try:
+                    _remove_user_file(owner[0], CECD_CONFIG_PARTS, name)
+                    removed = True
+                except OSError:
+                    ok = False
+            if removed:
+                ok = self._reload_cecd() and ok
+        return ok
+
     def remove_guard(self) -> bool:
         ok = self.remove_override()
         for bus, directory in POLICY_DIRS.items():
@@ -668,7 +708,8 @@ def parse_prepare_for_sleep(line: bytes | str) -> bool | None:
     return None
 
 
-INHIBIT_WHO = "CEC Wake Guard"
+INHIBIT_WHO = "CEC Assist"
+LEGACY_INHIBIT_WHO = "CEC Wake Guard"
 
 
 class SleepHook:
@@ -692,7 +733,7 @@ class SleepHook:
     def remove_stale(self) -> int:
         """Ends locks left behind by earlier runs of the plugin. Returns how many."""
         mine = self.process.pid if self.process else None
-        result = self.run(["pgrep", "-f", f"^systemd-inhibit .*--who={INHIBIT_WHO} "])
+        result = self.run(["pgrep", "-f", f"^systemd-inhibit .*--who=({INHIBIT_WHO}|{LEGACY_INHIBIT_WHO}) "])
         ended = 0
         for word in result.stdout.split():
             try:

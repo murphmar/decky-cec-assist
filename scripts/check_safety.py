@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fails if CEC Wake Guard gains abilities it doesn't need.
+"""Fails if CEC Assist gains abilities it doesn't need.
 
 Unlike Gaugeshift, this plugin needs root: blocking cecd's Wake() means
 writing a D-Bus policy file under /etc/dbus-1 and reading input devices.
@@ -30,7 +30,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-BACKEND = [ROOT / "main.py", *sorted((ROOT / "py_modules" / "wakeguard").glob("*.py"))]
+BACKEND = [ROOT / "main.py", *sorted((ROOT / "py_modules" / "cecassist").glob("*.py"))]
 
 ALLOWED_FLAGS = ["root"]
 ALLOWED_PROGRAMS = ("busctl", "systemd-inhibit", "pgrep")
@@ -39,7 +39,7 @@ ALLOWED_PROGRAMS = ("busctl", "systemd-inhibit", "pgrep")
 # ...) needs a deliberate change here, in review.
 COMMON = {"__future__", "asyncio", "json", "os", "time", "typing"}
 ALLOWED_PY_IMPORTS = {
-    "main.py": COMMON | {"decky", "wakeguard"},
+    "main.py": COMMON | {"decky", "cecassist"},
     "__init__.py": set(),
     "config.py": COMMON | {"tempfile"},
     "engine.py": COMMON,
@@ -74,6 +74,9 @@ WRITERS = {
     ("system.py", "_open_user_dir"),
     ("system.py", "_write_user_file"),
     ("system.py", "_remove_user_file"),
+    # Removes only the files of CEC Wake Guard (this plugin's earlier name),
+    # pinned in check_programs_and_policy below.
+    ("system.py", "remove_legacy"),
 }
 WRITE_CALLS = {
     "replace",
@@ -189,7 +192,7 @@ def check_backend_file(path: Path) -> None:
 
 def check_programs_and_policy() -> None:
     sys.path.insert(0, str(ROOT / "py_modules"))
-    from wakeguard import system  # noqa: PLC0415
+    from cecassist import system  # noqa: PLC0415
 
     if tuple(system.ALLOWED_PROGRAMS) != ALLOWED_PROGRAMS:
         errors.append(f"system.ALLOWED_PROGRAMS is {system.ALLOWED_PROGRAMS}, expected {ALLOWED_PROGRAMS}")
@@ -210,7 +213,13 @@ def check_programs_and_policy() -> None:
     address = [line for line in system.CECD_ADDRESS.splitlines() if line.strip() and not line.startswith("#")]
     if address != ['logical_address = "record"']:
         errors.append(f'CECD_ADDRESS may only set logical_address = "record", found {address}')
-    names = (system.CECD_OVERRIDE_NAME, system.CECD_ADDRESS_NAME)
+    # The only files remove_legacy may delete: what CEC Wake Guard wrote.
+    if system.LEGACY_POLICY_FILENAME != "zz-cec-wake-guard.conf" or tuple(system.LEGACY_CECD_NAMES) != (
+        "zz-cec-wake-guard.toml",
+        "zz-cec-wake-guard-address.toml",
+    ):
+        errors.append("LEGACY_* file names changed: remove_legacy may only delete CEC Wake Guard's files")
+    names = (system.CECD_OVERRIDE_NAME, system.CECD_ADDRESS_NAME, *system.LEGACY_CECD_NAMES)
     if tuple(system.CECD_CONFIG_PARTS) != (".config", "cecd", "config.d") or any("/" in n for n in names):
         errors.append("cecd's drop-in must stay in ~/.config/cecd/config.d")
 

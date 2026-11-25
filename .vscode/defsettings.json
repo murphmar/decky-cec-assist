@@ -5,6 +5,6 @@
   "deckpass": "",
   "deckkey": "-i ${env:HOME}/.ssh/id_rsa",
   "deckdir": "/home/deck",
-  "pluginname": "CEC Wake Guard",
+  "pluginname": "CEC Assist",
   "python.analysis.extraPaths": ["./py_modules"]
 }

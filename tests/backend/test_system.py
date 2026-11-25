@@ -8,9 +8,10 @@ import os
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
-from wakeguard import system
+from cecassist import system
 
 # ---- a pretend /sys ----------------------------------------------------------
 
@@ -407,6 +408,54 @@ def test_address_override_failures(policy_dirs, home, monkeypatch):
     assert not system.Cecd("deck", FakeRunner()).address_override_installed()
 
 
+def test_removes_cec_wake_guard_leftovers(policy_dirs, home):
+    runner = FakeRunner(cecd_bus="user")
+    cecd = system.Cecd("deck", runner)
+    cecd.bus, cecd.uid = "user", os.getuid()
+    os.makedirs(policy_dirs["user"])
+    (Path(policy_dirs["user"]) / system.LEGACY_POLICY_FILENAME).write_text("old")
+    config_d = home / ".config/cecd/config.d"
+    for name in system.LEGACY_CECD_NAMES:
+        (config_d / name).write_text("old")
+    (config_d / system.CECD_ADDRESS_NAME).write_text(system.CECD_ADDRESS)  # ours, kept
+    assert cecd.remove_legacy()
+    assert not (Path(policy_dirs["user"]) / system.LEGACY_POLICY_FILENAME).exists()
+    assert all(not (config_d / n).exists() for n in system.LEGACY_CECD_NAMES)
+    assert (config_d / system.CECD_ADDRESS_NAME).exists()
+    assert any("ReloadConfig" in argv for argv, _ in runner.calls)
+    assert any(system.CEC_CONFIG_IFACE in argv and "Reload" in argv for argv, _ in runner.calls)
+    # Nothing left: nothing reloaded.
+    runner.calls.clear()
+    assert cecd.remove_legacy()
+    assert not any("Reload" in a or "ReloadConfig" in a for argv, _ in runner.calls for a in argv)
+
+
+def test_legacy_cleanup_failures(policy_dirs, home, monkeypatch):
+    runner = FakeRunner(cecd_bus="user")
+    cecd = system.Cecd("deck", runner)
+    os.makedirs(policy_dirs["system"])
+    (Path(policy_dirs["system"]) / system.LEGACY_POLICY_FILENAME).write_text("old")
+    (home / ".config/cecd/config.d" / system.LEGACY_CECD_NAMES[0]).write_text("old")
+    monkeypatch.setattr(system.os, "remove", lambda p: (_ for _ in ()).throw(PermissionError(p)))
+    monkeypatch.setattr(system, "_remove_user_file", lambda *a: (_ for _ in ()).throw(PermissionError("no")))
+    assert not cecd.remove_legacy()
+
+
+def test_legacy_cleanup_finds_cecd_for_the_user_bus(policy_dirs, home, monkeypatch):
+    runner = FakeRunner(cecd_bus="user")
+    cecd = system.Cecd("deck", runner)
+    os.makedirs(policy_dirs["user"])
+    (Path(policy_dirs["user"]) / system.LEGACY_POLICY_FILENAME).write_text("old")
+    monkeypatch.setattr(system.glob, "glob", lambda pattern: [])
+    monkeypatch.setattr(
+        system.os.path, "exists", lambda p: p.endswith(system.LEGACY_POLICY_FILENAME) and "session" in p
+    )
+    found = []
+    monkeypatch.setattr(cecd, "find", lambda: found.append(1))
+    cecd.remove_legacy()
+    assert found
+
+
 def test_reads_steams_wake_tv_setting(home):
     cecd = system.Cecd("deck", FakeRunner(cecd_bus="user"))
     assert cecd.wakes_tv()
@@ -741,6 +790,13 @@ def test_sleep_hook_ends_locks_left_by_earlier_runs(monkeypatch):
     assert hook.remove_stale() == 1
     assert killed == [(83049, system.signal.SIGTERM)]
     assert calls[0][:2] == ["pgrep", "-f"] and system.INHIBIT_WHO in calls[0][2]
+    import re as _re
+
+    pattern = _re.compile(calls[0][2])
+    who = "systemd-inhibit --what=sleep --mode=delay --who={} --why=x tail"
+    assert pattern.search(who.format("CEC Assist"))
+    assert pattern.search(who.format("CEC Wake Guard"))  # the earlier name's lock too
+    assert not pattern.search(who.format("Steam"))
 
     def denied(pid, sig):
         raise PermissionError

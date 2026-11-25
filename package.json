@@ -1,7 +1,7 @@
 {
-  "name": "decky-cec-wake-guard",
+  "name": "decky-cec-assist",
   "version": "0.1.0",
-  "description": "Decky plugin: stops HDMI-CEC from turning on or switching the TV when a Steam Machine is woken by Wake-on-LAN.",
+  "description": "Decky plugin: fixes HDMI-CEC on the Steam Machine when it shares a TV with other players, and stops network wakes from taking over the TV.",
   "type": "module",
   "scripts": {
     "build": "rollup -c",
@@ -20,6 +20,7 @@
     "steamos",
     "steam-machine",
     "hdmi-cec",
+    "apple-tv",
     "wake-on-lan",
     "remote-play"
   ],

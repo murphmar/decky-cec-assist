@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Shows how CEC Wake Guard classifies this machine's wakes. Read-only.
+"""Shows how CEC Assist classifies this machine's wakes. Read-only.
 
 Run on the Steam Machine from the plugin's folder (or with its py_modules
 folder next to this script):
@@ -25,8 +25,8 @@ def snapshot() -> None:
 
 
 def replay(pairs: list[str]) -> None:
-    from wakeguard import system
-    from wakeguard.engine import diff_wake
+    from cecassist import system
+    from cecassist.engine import diff_wake
 
     live = system.read_wakeup_sources()
     print("Sources that aren't 'other' on this machine:")

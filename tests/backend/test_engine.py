@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from cecassist.engine import BUTTON_GRACE_MS, DEVICE_GRACE_MS, Engine, diff_wake
 from conftest import (
     BEFORE,
     BY_CONTROLLER,
@@ -14,7 +15,6 @@ from conftest import (
     snapshot,
     started,
 )
-from wakeguard.engine import BUTTON_GRACE_MS, DEVICE_GRACE_MS, Engine, diff_wake
 
 # ---- working out what woke the machine --------------------------------------
 

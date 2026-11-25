@@ -1,4 +1,4 @@
-"""CEC Wake Guard's backend package.
+"""CEC Assist's backend package.
 
 * ``config``: the settings file: validation and atomic writes.
 * ``engine``: every decision, with no system access of its own.

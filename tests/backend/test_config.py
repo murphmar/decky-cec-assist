@@ -6,7 +6,7 @@ import json
 import os
 
 import pytest
-from wakeguard import config as cfg
+from cecassist import config as cfg
 
 # ---- normalize_config -------------------------------------------------------
 

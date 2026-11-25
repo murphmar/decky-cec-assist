@@ -64,12 +64,31 @@ function Content() {
 
   return (
     <>
-      <PanelSection>
+      {v.warnings.length > 0 && (
+        <PanelSection>
+          {v.warnings.map((warning) => (
+            <PanelSectionRow key={warning.kind}>
+              <div style={{ ...small, color: "#ffb347" }}>⚠ {warning.message}</div>
+            </PanelSectionRow>
+          ))}
+        </PanelSection>
+      )}
+
+      <PanelSection title="Sharing the TV">
+        <Toggle
+          v={v}
+          k="keepAddress4Free"
+          label="Keep address 4 free"
+          description="Registers the Steam Machine as a recording device (CEC address 1), so an Apple TV or other player can't lose its address and its remote keeps switching the TV."
+        />
+      </PanelSection>
+
+      <PanelSection title="Wake guard">
         <Toggle
           v={v}
           k="enabled"
-          label="Enabled"
-          description="Leave the TV alone when the network wakes this machine."
+          label="Leave the TV alone after network wakes"
+          description="When Wake-on-LAN or a stream wakes this machine, don't turn the TV on or switch its input."
         />
         <PanelSectionRow>
           <div style={{ ...small, padding: "4px 0" }}>
@@ -81,11 +100,6 @@ function Content() {
             )}
           </div>
         </PanelSectionRow>
-        {v.warnings.map((warning) => (
-          <PanelSectionRow key={warning.kind}>
-            <div style={{ ...small, color: "#ffb347" }}>⚠ {warning.message}</div>
-          </PanelSectionRow>
-        ))}
         {v.state === "blocking" && (
           <PanelSectionRow>
             <ButtonItem layout="below" disabled={busy} onClick={busyRun(actions.releaseNow)}>
@@ -95,7 +109,7 @@ function Content() {
         )}
       </PanelSection>
 
-      <PanelSection title="Last wake">
+      <PanelSection title="Wake guard: last wake">
         {!w && (
           <PanelSectionRow>
             <div style={{ ...small, opacity: 0.8 }}>
@@ -131,7 +145,7 @@ function Content() {
         )}
       </PanelSection>
 
-      <PanelSection title="Wake the TV again when…">
+      <PanelSection title="Wake guard: wake the TV again when…">
         <Toggle
           v={v}
           k="releaseOnButton"
@@ -156,16 +170,7 @@ function Content() {
         />
       </PanelSection>
 
-      <PanelSection title="Other HDMI devices">
-        <Toggle
-          v={v}
-          k="keepAddress4Free"
-          label="Keep address 4 free"
-          description="Registers the Steam Machine as a recording device (CEC address 1), so an Apple TV or other player can't lose its address and its remote keeps switching the TV."
-        />
-      </PanelSection>
-
-      <PanelSection title="Advanced">
+      <PanelSection title="Wake guard: advanced">
         <Toggle
           v={v}
           k="armBeforeSleep"
@@ -213,8 +218,8 @@ function Content() {
 export default definePlugin(() => {
   const disconnect = connect();
   return {
-    name: "CEC Wake Guard",
-    titleView: <div className={staticClasses.Title}>CEC Wake Guard</div>,
+    name: "CEC Assist",
+    titleView: <div className={staticClasses.Title}>CEC Assist</div>,
     content: <Content />,
     icon: <FaTv />,
     onDismount() {

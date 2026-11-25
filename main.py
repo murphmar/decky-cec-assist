@@ -1,4 +1,4 @@
-"""CEC Wake Guard backend.
+"""CEC Assist backend.
 
 When the machine is woken over the network (Wake-on-LAN), SteamOS still
 turns the TV on and switches it to this machine's input: about 3 seconds
@@ -6,8 +6,8 @@ after every wake, steamos-manager asks Valve's CEC service (cecd) to wake
 the TV. This plugin blocks that one request when the wake came from the
 network, and lets it through for every other wake.
 
-The decisions live in ``wakeguard.engine``; the machine-facing parts in
-``wakeguard.system``. This file connects the two to Decky and the frontend:
+The decisions live in ``cecassist.engine``; the machine-facing parts in
+``cecassist.system``. This file connects the two to Decky and the frontend:
 
 * ``SystemHost`` gives the engine the real machine;
 * two loops tell the engine about sleep and wake: logind's PrepareForSleep
@@ -21,15 +21,15 @@ import asyncio
 import os
 import time
 
-from wakeguard import config as cfg
-from wakeguard import system
-from wakeguard.engine import Engine
+from cecassist import config as cfg
+from cecassist import system
+from cecassist.engine import Engine
 
 import decky
 
 
 class SystemHost:
-    """The engine's ``Host``: the real machine, through ``wakeguard.system``."""
+    """The engine's ``Host``: the real machine, through ``cecassist.system``."""
 
     def __init__(self, plugin: Plugin):
         self.plugin = plugin
@@ -179,6 +179,14 @@ class Plugin:
 
     # ---- lifecycle -------------------------------------------------------
 
+    async def _migration(self):
+        # Up to 0.1 this plugin was called "CEC Wake Guard". Carry its settings
+        # over, but only if CEC Assist has none of its own yet, so an old copy
+        # can never overwrite newer settings.
+        old = os.path.join(decky.DECKY_HOME, "settings", "cec-wake-guard", "config.json")
+        if os.path.exists(old) and not os.path.exists(self.config_path):
+            decky.migrate_settings(old)
+
     async def _main(self):
         self.host = SystemHost(self)
         config = cfg.load_config(self.config_path, on_error=decky.logger.error)
@@ -186,6 +194,10 @@ class Plugin:
         self._handled_gap = system.suspend_gap()
         self.engine.note_snapshot(await asyncio.to_thread(system.read_wakeup_sources))
         await self.engine.start()
+        # Only now that CEC Assist's own files are in place: remove what
+        # CEC Wake Guard (the earlier name) left behind.
+        if not await asyncio.to_thread(self.host.cecd.remove_legacy):
+            decky.logger.warning("Couldn't remove every file left by CEC Wake Guard")
         loop = asyncio.get_running_loop()
         self._tasks = [
             loop.create_task(self._clock_loop()),
