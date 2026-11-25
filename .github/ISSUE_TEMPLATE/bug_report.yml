@@ -1,0 +1,47 @@
+name: Bug report
+description: Something isn't working as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen
+      description: For example "Put the Steam Machine to sleep with the TV on another input, then woke it with a magic packet from my phone."
+    validations:
+      required: true
+  - type: input
+    id: devices
+    attributes:
+      label: Devices
+      description: The machine running CEC Wake Guard, the TV (and any receiver/soundbar), and what sent the wake (Steam Link, Moonlight, a WoL app, …).
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: CEC Wake Guard version, SteamOS version and channel (Stable/Beta/Preview), Decky Loader version.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: CEC Wake Guard log
+      description: |
+        The newest file in `~/homebrew/logs/cec-wake-guard/` on the machine running CEC Wake Guard.
+        In Desktop Mode you can open that folder in Dolphin (show hidden files with Ctrl+H).
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: lastwake
+    attributes:
+      label: Last wake
+      description: What the panel's **Last wake** section showed (each source and what it counted as).

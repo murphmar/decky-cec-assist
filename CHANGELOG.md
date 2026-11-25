@@ -1,0 +1,34 @@
+# Changelog
+
+All notable changes to CEC Wake Guard are listed here.
+
+## [0.1.0] - Unreleased
+
+First version.
+
+### Added
+
+- Leaves the TV alone after a network (Wake-on-LAN) wake. It works out what woke the machine from the kernel's wakeup counters, and blocks `steamos-manager`'s request for `cecd` to wake the TV with a D-Bus policy.
+- Also turns off `cecd`'s own TV wake and its sleep-when-the-TV-is-off while blocking, with a drop-in in `~/.config/cecd/config.d`. On SteamOS 3.10 `cecd` does both by itself after a resume, which a D-Bus block alone doesn't stop. After a wake a person caused, the plugin wakes the TV itself if Steam's **wake the TV** setting is on.
+- Wake causes were checked against counters recorded on a Steam Machine: only network cards with Wake-on-LAN on count as network; only USB, the power button and CEC count as a person; sources that tick on every wake are ignored.
+- `scripts/replay_wakes.py`, which shows how a machine's wakes are classified, from recorded counters.
+- The sleep lock ends with the plugin's process, and leftover locks from earlier runs are ended at start-up, so a reinstall can't leave every sleep waiting for logind's timeout.
+- Wakes from a controller, the power button or the TV remote turn the TV on as usual.
+- Blocks before sleeping (through a logind delay lock), so the block is already in place when the machine wakes. Wakes are also noticed by a clock check if logind's signal is missed.
+- Restores HDMI-CEC and wakes the TV when someone uses the machine: a button press, a controller connecting, or Steam seeing controller input. Remote Play and other virtual input doesn't count.
+- Quick Access panel:
+  - status, and **Restore HDMI-CEC and wake the TV**;
+  - **Last wake**, with what each wakeup source counted as, and a choice to override it;
+  - settings for what ends the block;
+  - **Test the block**, **Act as if woken by the network** and **Wake the TV now**;
+  - warnings when something isn't working.
+- Picks up an active block again after Decky or the plugin restarts on the same boot; cleans up after a reboot or crash.
+- **Keep address 4 free** (on by default): registers the Steam Machine on HDMI-CEC as a recording device (address 1) instead of a playback device (address 4), so it can't take the address of an Apple TV or other player while it sleeps. That had left the Apple TV's remote unable to switch the TV.
+- **Also pause cecd** option, for TVs that still switch input.
+- About 160 automated tests:
+  - the engine's scenarios;
+  - Hypothesis stress tests of thousands of random event sequences;
+  - the machine-facing code against a pretend `/sys` and `/dev/input`;
+  - the policy against a real `dbus-daemon`.
+- A safety check that limits the plugin to root for the D-Bus block, three allow-listed programs, two writable files, and no network.
+- CI, CodeQL code scanning, Dependabot, and releases built on GitHub with a checksum and signed build provenance, as in Gaugeshift.

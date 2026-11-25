@@ -1,0 +1,11 @@
+{
+  "name": "CEC Wake Guard",
+  "author": "Mark",
+  "flags": ["root"],
+  "api_version": 1,
+  "publish": {
+    "tags": ["hdmi-cec", "wake-on-lan", "remote play", "tv", "steam machine", "root"],
+    "description": "Stops HDMI-CEC from turning on your TV and switching its input when the Steam Machine is woken over the network (Wake-on-LAN). Wakes from a controller or the TV remote work as usual.",
+    "image": "https://opengraph.githubassets.com/1/SteamDeckHomebrew/PluginLoader"
+  }
+}
