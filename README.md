@@ -10,6 +10,10 @@ CEC Assist is a [Decky Loader](https://decky.xyz) plugin for the Steam Machine. 
 
 Everything else works as before: pick up a controller, press the power button or use the TV remote, and the TV turns on and switches to the Steam Machine.
 
+<p align="center">
+  <img src="docs/images/panel-streaming.png" width="320" alt="The CEC Assist panel while an iPhone is streaming: it's leaving the TV alone until the stream ends, with a Turn the TV on button and three switches, all on: Don't turn on the TV for network wakes, Don't switch the TV while streaming, and Don't interfere with other players.">
+</p>
+
 ## Install
 
 CEC Assist isn't in the Decky Plugin Store. Install it from a URL:
@@ -33,6 +37,10 @@ There's nothing to set up. Open **CEC Assist** in the Quick Access Menu to see:
   - **Don't switch the TV while streaming**
   - **Don't interfere with other players**
 - **Troubleshooting**, for when something isn't right. It shows what woke the Steam Machine last time, and has a few extra options, a self-test, and buttons to try things out.
+
+<p align="center">
+  <img src="docs/images/panel-troubleshooting.png" width="320" alt="CEC Assist's Troubleshooting section: Last wake, the switches for what turns the TV on after a network wake, More options, and Run self-test.">
+</p>
 
 ### Checking it works
 
