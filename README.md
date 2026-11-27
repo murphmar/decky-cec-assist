@@ -21,8 +21,6 @@ CEC Assist isn't in the Decky Plugin Store. Install it from a URL:
    ```
 3. Confirm the install prompt. CEC Assist asks for root access (see [Safety](#safety)).
 
-If you used **CEC Wake Guard**, CEC Assist's earlier name: install CEC Assist, then uninstall CEC Wake Guard. Your settings carry over.
-
 If an Apple TV's remote had already stopped switching the TV before you installed CEC Assist, restart the Apple TV once.
 
 ## Use
@@ -68,7 +66,7 @@ The panel shows a warning when something isn't working:
 
 **Don't interfere with other players** adds a one-line drop-in to `cecd`'s config, `logical_address = "record"`, so `cecd` registers as a recording device (address 1).
 
-For the wake guard: when the machine wakes, CEC Assist compares the kernel's wakeup counters with how they were before it slept. If a network device woke it, it blocks the TV wake in both places SteamOS does it: a D-Bus policy refuses `steamos-manager`'s `Wake` request to `cecd`, and a small drop-in config turns off `cecd`'s own wake-the-TV and sleep-when-the-TV-is-off settings. Nothing else about HDMI-CEC changes, and your Steam settings stay as they are. When someone uses the machine, it removes both and wakes the TV itself. While a Steam stream runs, the panel tells the backend, which puts the same block in place and ignores Steam's controller input until the stream ends.
+For network wakes: when the machine wakes, CEC Assist compares the kernel's wakeup counters with how they were before it slept. If a network device woke it, it blocks the TV wake in both places SteamOS does it: a D-Bus policy refuses `steamos-manager`'s `Wake` request to `cecd`, and a small drop-in config turns off `cecd`'s own wake-the-TV and sleep-when-the-TV-is-off settings. Nothing else about HDMI-CEC changes, and your Steam settings stay as they are. When someone uses the machine, it removes both and wakes the TV itself. While a Steam stream runs, the panel tells the backend, which puts the same block in place and ignores Steam's controller input until the stream ends.
 
 [ARCHITECTURE.md](ARCHITECTURE.md) describes the code in detail. The SteamOS parts it relies on aren't officially documented, so an update could break something. If that happens, it shows a warning, and the worst case is the TV waking as it did before.
 
