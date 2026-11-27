@@ -19,14 +19,12 @@ OVERRIDES = ("remote", "person", "ignore")
 
 # On/off settings and their defaults.
 TOGGLES = {
+    # The wake guard: leave the TV alone after network wakes. While it's on,
+    # the block also goes in before every sleep and comes off on wakes a
+    # person caused, which closes the race with steamos-manager's Wake().
     "enabled": True,
-    # Block before every sleep and allow again on wakes a person caused.
-    # Closes the race with steamos-manager's Wake() call after resume.
-    "armBeforeSleep": True,
     # Block when no wakeup counter moved, so the cause is unknown.
     "unknownWakeBlocks": False,
-    # When the block ends because someone is using the machine, wake the TV.
-    "wakeTvOnRelease": True,
     "releaseOnButton": True,
     "releaseOnNewDevice": True,
     "releaseOnSteamInput": True,

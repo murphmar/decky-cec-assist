@@ -6,9 +6,10 @@ import {
   cecdText,
   clock,
   formatDuration,
+  releaseText,
   sourceDetail,
+  statusHint,
   statusText,
-  streamText,
   wakeDetail,
   wakeTitle,
 } from "../../src/view";
@@ -16,9 +17,7 @@ import {
 const config: Config = {
   version: 1,
   enabled: true,
-  armBeforeSleep: true,
   unknownWakeBlocks: false,
-  wakeTvOnRelease: true,
   releaseOnButton: true,
   releaseOnNewDevice: true,
   releaseOnSteamInput: true,
@@ -58,24 +57,49 @@ const wake = (over: Partial<WakeReport> = {}): WakeReport => ({
   ...over,
 });
 
-describe("statusText", () => {
+describe("status", () => {
   it("describes each state", () => {
-    expect(statusText(view())).toBe("On: the TV is left alone after network wakes");
-    expect(statusText(view({ state: "armed" }))).toBe("Going to sleep");
-    expect(statusText(view({ state: "blocking", since: at(9, 7), reason: "Woken by network" }))).toBe(
-      "Leaving the TV alone since 09:07 (Woken by network)",
+    expect(statusText(view())).toBe("Ready");
+    expect(statusText(view({ config: { ...config, enabled: false } }))).toBe("Ready");
+    expect(statusText(view({ config: { ...config, enabled: false, streamGuard: false } }))).toBe(
+      "Off: the TV turns on and switches as usual",
     );
-    expect(statusText(view({ state: "blocking" }))).toBe("Leaving the TV alone (network wake)");
-    expect(statusText(view({ config: { ...config, enabled: false } }))).toBe(
-      "Off: the TV wakes after every wake, as SteamOS does",
+    expect(statusText(view({ state: "armed" }))).toBe("Going to sleep");
+    expect(statusText(view({ state: "blocking", causes: ["network"] }))).toBe(
+      "Leaving the TV alone after a network wake",
+    );
+    expect(statusText(view({ state: "blocking", causes: ["stream"], streaming: "iPhone" }))).toBe(
+      "Leaving the TV alone while streaming to iPhone",
+    );
+    expect(statusText(view({ state: "blocking", causes: ["stream"] }))).toBe(
+      "Leaving the TV alone while streaming to another device",
+    );
+  });
+
+  it("says what ends the wait", () => {
+    expect(statusHint(view())).toBe("");
+    expect(statusHint(view({ state: "blocking", causes: ["network"] }))).toBe(
+      "It turns on when someone picks up a controller.",
+    );
+    expect(statusHint(view({ state: "blocking", causes: [] }))).toBe("It turns on when someone picks up a controller.");
+    expect(statusHint(view({ state: "blocking", causes: ["stream"] }))).toBe("Back to normal when the stream ends.");
+    expect(statusHint(view({ state: "blocking", causes: ["network", "stream"] }))).toBe(
+      "After the stream, it turns on when someone picks up a controller.",
+    );
+  });
+
+  it("says when things went back to normal", () => {
+    expect(releaseText(view())).toBe("");
+    expect(releaseText(view({ lastRelease: { why: "stream to iPhone ended", time: at(9, 7) } }))).toBe(
+      "Back to normal at 09:07: stream to iPhone ended",
     );
   });
 });
 
 describe("last wake", () => {
   it("titles each kind", () => {
-    expect(wakeTitle(wake())).toBe("Network wake: TV left alone");
-    expect(wakeTitle(wake({ kind: "person" }))).toBe("Woken by a person or device: TV woken");
+    expect(wakeTitle(wake())).toBe("Woken over the network: TV left alone");
+    expect(wakeTitle(wake({ kind: "person" }))).toBe("Woken by a person: TV turned on");
     expect(wakeTitle(wake({ kind: "unknown" }))).toBe("Couldn't tell what woke it");
   });
 
@@ -93,12 +117,12 @@ describe("last wake", () => {
       override: "" as const,
       decision: "remote" as const,
     };
-    expect(sourceDetail(src)).toBe("network device · counts as network");
+    expect(sourceDetail(src)).toBe("network · counts as network");
     expect(sourceDetail({ ...src, category: "input", override: "person", decision: "person" })).toBe(
-      "input or other device · counts as a person (your choice)",
+      "controller, USB or button · counts as a person (set by you)",
     );
     expect(sourceDetail({ ...src, category: "other", override: "ignore", decision: "ignore" })).toBe(
-      "system · ignored (your choice)",
+      "system · ignored (set by you)",
     );
     expect(sourceDetail({ ...src, category: "weird" })).toBe("weird · counts as network");
   });
@@ -122,16 +146,8 @@ describe("formatting", () => {
   });
 
   it("describes cecd", () => {
-    expect(cecdText(view())).toBe("cecd on the system bus (pid 812)");
-    expect(cecdText(view({ cecd: { bus: "user", pid: null } }))).toBe("cecd on the user bus");
-    expect(cecdText(view({ cecd: null }))).toBe("cecd not found");
-  });
-});
-
-describe("streamText", () => {
-  it("describes the stream", () => {
-    expect(streamText(view())).toBe("Not streaming");
-    expect(streamText(view({ streaming: "iPhone", causes: ["stream"] }))).toBe("Streaming to iPhone: TV left alone");
-    expect(streamText(view({ streaming: "iPhone", causes: ["network"] }))).toBe("Streaming to iPhone");
+    expect(cecdText(view())).toBe("HDMI-CEC service: system bus, pid 812");
+    expect(cecdText(view({ cecd: { bus: "user", pid: null } }))).toBe("HDMI-CEC service: user bus");
+    expect(cecdText(view({ cecd: null }))).toBe("HDMI-CEC service not found");
   });
 });

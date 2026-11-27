@@ -59,12 +59,15 @@ export const actions = {
   simulateNetworkWake: () => update(simulateNetworkWake()),
   async testGuard() {
     const r = await testGuard();
-    toaster.toast({ title: r.blocked ? "Block works" : "Block didn't work", body: r.message });
+    toaster.toast({
+      title: r.blocked ? "Self-test passed" : "Self-test failed",
+      body: r.blocked ? "CEC Assist can keep the TV from waking." : r.message,
+    });
     await actions.refresh();
   },
   async wakeTvNow() {
     const r = await wakeTvNow();
-    toaster.toast({ title: r.ok ? "TV woken" : "Couldn't wake the TV", body: r.message });
+    toaster.toast({ title: r.ok ? "TV turned on" : "Couldn't turn the TV on", body: r.ok ? "" : r.message });
     await actions.refresh();
   },
 };

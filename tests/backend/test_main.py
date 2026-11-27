@@ -140,7 +140,8 @@ def test_lifecycle_and_network_wake(main, fake, decky):
         assert fake.wakes == 1 and not fake.guard
 
         events = [e[0] for e in decky.emitted]
-        assert "state" in events and ("notify", "CEC Assist", "TV left alone (network wake)") in decky.emitted
+        assert "state" in events
+        assert ("notify", "CEC Assist", "Left the TV alone: woken over the network") in decky.emitted
 
         saved = json.load(open(os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "config.json")))
         assert saved["block"] is None
@@ -167,8 +168,8 @@ def test_frontend_methods(main, fake, decky):
     async def go():
         plugin = main.Plugin()
         await plugin._main()
-        state = await plugin.set_setting("wakeTvOnRelease", False)
-        assert state["config"]["wakeTvOnRelease"] is False
+        state = await plugin.set_setting("pauseCecd", True)
+        assert state["config"]["pauseCecd"] is True
         state = await plugin.set_source_override("acpi", "ignore")
         assert state["config"]["sourceOverrides"] == {"acpi": "ignore"}
         state = await plugin.simulate_network_wake()

@@ -117,7 +117,7 @@ def test_network_wake_leaves_the_tv_alone():
         assert not host.tv_on
         assert engine.state == "blocking"
         assert host.guard and host.watching
-        assert host.toasts == ["TV left alone (network wake)"]
+        assert host.toasts == ["Left the TV alone: woken over the network"]
         assert engine.view()["lastWake"]["kind"] == "remote"
 
     run(go())
@@ -149,9 +149,9 @@ def test_person_wake_respects_steams_wake_tv_setting():
     run(go())
 
 
-def test_person_wake_without_arming_leaves_the_wake_to_steamos():
+def test_person_wake_while_turned_off_leaves_the_wake_to_steamos():
     async def go():
-        host, engine = await started({"armBeforeSleep": False})
+        host, engine = await started({"enabled": False})
         await sleep_and_wake(engine, host, BY_CONTROLLER)
         assert host.wakes == ["steamos-manager"]
 
@@ -167,19 +167,6 @@ def test_blocks_before_sleep_and_allows_after_a_person_wake():
         await engine.on_resume(BY_CONTROLLER, 60)
         assert engine.state == "idle" and not host.guard
         assert host.sleep_held  # taken again for the next sleep
-
-    run(go())
-
-
-def test_without_arming_the_block_is_added_after_waking():
-    async def go():
-        host, engine = await started({"armBeforeSleep": False})
-        assert not host.sleep_held
-        await engine.on_prepare_sleep(BEFORE)
-        assert engine.state == "idle" and not host.guard
-        await engine.on_resume(BY_NETWORK, 60)
-        host.steamos_manager_wake()
-        assert not host.tv_on and engine.state == "blocking"
 
     run(go())
 
@@ -238,7 +225,7 @@ def test_button_press_restores_cec_and_wakes_the_tv():
         assert host.wakes == ["plugin"]
         assert host.last_saved["block"] is None
         assert engine.view()["lastRelease"]["why"] == "button on Xbox Controller"
-        assert host.toasts[-1] == "TV woken"
+        assert host.toasts[-1] == "TV turned on"
 
     run(go())
 
@@ -255,15 +242,6 @@ def test_each_kind_of_activity_can_be_turned_off(kind, setting):
         host2, engine2 = await blocked()
         await engine2.on_activity(kind, "x")
         assert engine2.state == "idle"
-
-    run(go())
-
-
-def test_only_restores_cec_when_told_not_to_wake_the_tv():
-    async def go():
-        host, engine = await blocked({"wakeTvOnRelease": False})
-        await engine.on_activity("button", "x")
-        assert engine.state == "idle" and not host.guard and not host.tv_on
 
     run(go())
 
@@ -330,7 +308,7 @@ def test_failed_tv_wake_is_reported():
         host.fail_wake = True
         await engine.on_activity("button", "x")
         assert engine.state == "idle"
-        assert host.toasts[-1] == "Couldn't wake the TV"
+        assert host.toasts[-1] == "Couldn't turn the TV on"
         assert host.has_log("warning", "Wake TV: failed")
 
     run(go())
@@ -346,7 +324,7 @@ def test_blocking_stays_through_another_network_wake():
         await sleep_and_wake(engine, host, snapshot(nic=2, usb=0, acpi=0))
         assert engine.state == "blocking" and not host.tv_on and host.watching
         assert engine.since != since
-        assert host.toasts == ["TV left alone (network wake)"]  # not repeated
+        assert host.toasts == ["Left the TV alone: woken over the network"]  # not repeated
 
     run(go())
 
@@ -359,7 +337,7 @@ def test_person_wake_after_a_blocked_session_wakes_the_tv():
         await engine.on_resume(snapshot(nic=1, usb=1, acpi=0), 60)
         host.steamos_manager_wake()
         assert engine.state == "idle" and host.wakes == ["plugin", "steamos-manager"]
-        assert engine.view()["lastRelease"]["why"] == "woken by person"
+        assert engine.view()["lastRelease"]["why"] == "woken by a person"
 
     run(go())
 
@@ -400,12 +378,12 @@ def test_turning_off_while_armed():
     run(go())
 
 
-def test_arm_before_sleep_setting_takes_and_drops_the_hook():
+def test_wake_guard_setting_takes_and_drops_the_hook():
     async def go():
         host, engine = await started()
-        await engine.set_setting("armBeforeSleep", False)
+        await engine.set_setting("enabled", False)
         assert not host.sleep_held and not engine.sleep_hook
-        await engine.set_setting("armBeforeSleep", True)
+        await engine.set_setting("enabled", True)
         assert host.sleep_held and engine.sleep_hook
 
     run(go())
@@ -540,13 +518,13 @@ def test_guard_test_without_cecd_or_install():
 
 def test_block_that_cant_be_installed():
     async def go():
-        host, engine = await started({"armBeforeSleep": False})
+        host, engine = await started()
         host.fail_install = 1
         await engine.on_resume(BY_NETWORK, 60)
         assert engine.state == "idle"
         assert host.last_saved["block"] is None
         assert "guard-failed" in {w["kind"] for w in engine.view()["warnings"]}
-        assert host.toasts == ["Couldn't block the TV wake"]
+        assert host.toasts == ["Couldn't keep the TV from waking"]
         await engine.on_resume(snapshot(nic=2, usb=0, acpi=0), 60)
         assert engine.state == "blocking" and engine.view()["warnings"] == []
 
@@ -586,7 +564,7 @@ def test_sleep_hook_failure_warns():
         host.fail_hold = True
         host, engine = await started(host=host)
         assert "no-sleep-hook" in {w["kind"] for w in engine.view()["warnings"]}
-        await engine.set_setting("armBeforeSleep", False)
+        await engine.set_setting("enabled", False)
         assert engine.view()["warnings"] == []
 
     run(go())
@@ -823,7 +801,7 @@ def test_stream_while_awake_leaves_the_tv_alone_and_ends_quietly():
         host, engine = await started()
         await engine.on_stream("iPhone")
         assert engine.state == "blocking" and engine.causes == {"stream"} and host.guard
-        assert host.toasts == ["TV left alone while streaming"]
+        assert host.toasts == ["Left the TV alone while streaming"]
         assert host.last_saved["block"]["causes"] == ["stream"]
         await engine.on_activity("steam", "Steam: controller 1 button")
         assert engine.state == "blocking"
@@ -841,7 +819,7 @@ def test_same_stream_reported_twice_changes_nothing():
         since = engine.since
         host.time += 5000
         await engine.on_stream("iPhone")
-        assert engine.since == since and host.toasts == ["TV left alone while streaming"]
+        assert engine.since == since and host.toasts == ["Left the TV alone while streaming"]
 
     run(go())
 

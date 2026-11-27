@@ -17,15 +17,14 @@ First version. Developed as **CEC Wake Guard** and renamed before release, as th
 - Blocks before sleeping (through a logind delay lock), so the block is already in place when the machine wakes. Wakes are also noticed by a clock check if logind's signal is missed.
 - Restores HDMI-CEC and wakes the TV when someone uses the machine: a button press, a controller connecting, or Steam seeing controller input. Remote Play and other virtual input doesn't count.
 - Quick Access panel:
-  - status, and **Restore HDMI-CEC and wake the TV**;
-  - **Last wake**, with what each wakeup source counted as, and a choice to override it;
-  - settings for what ends the block;
-  - **Test the block**, **Act as if woken by the network** and **Wake the TV now**;
-  - warnings when something isn't working.
+  - a one-line status, and **Turn the TV on** while the TV is being left alone;
+  - three settings, one for each fix;
+  - warnings in plain language when something isn't working;
+  - **Troubleshooting**, hidden until opened: **Last wake** with what each wakeup source counted as and a choice to override it, what turns the TV on after a network wake, extra options, **Run self-test**, **Act as if woken over the network** and **Turn the TV on now**.
 - Picks up an active block again after Decky or the plugin restarts on the same boot; cleans up after a reboot or crash.
-- **Keep address 4 free** (on by default): registers the Steam Machine on HDMI-CEC as a recording device (address 1) instead of a playback device (address 4), so it can't take the address of an Apple TV or other player while it sleeps. That had left the Apple TV's remote unable to switch the TV.
-- **Leave the TV alone while streaming** (on by default): while a Steam Link or Remote Play stream is running, the TV wake and input switch are blocked, and Steam controller input (which includes the streaming device's controller) doesn't end the block. Pressing Guide on a phone streaming with Steam Link had switched the TV to the Steam Machine. The block ends with the stream, without waking the TV. Moonlight and other non-Steam streams aren't detected.
-- **Also pause cecd** option, for TVs that still switch input.
+- **Keep other players' remotes working** (on by default): registers the Steam Machine on HDMI-CEC as a recording device (address 1) instead of a playback device (address 4), so it can't take the address of an Apple TV or other player while it sleeps. That had left the Apple TV's remote unable to switch the TV.
+- **Don't switch the TV while streaming** (on by default): while a Steam Link or Remote Play stream is running, the TV wake and input switch are blocked, and Steam controller input (which includes the streaming device's controller) doesn't end the block. Pressing Guide on a phone streaming with Steam Link had switched the TV to the Steam Machine. The block ends with the stream, without waking the TV. Moonlight and other non-Steam streams aren't detected.
+- **Pause HDMI-CEC while leaving the TV alone** option, for TVs that still switch input.
 - About 160 automated tests:
   - the engine's scenarios;
   - Hypothesis stress tests of thousands of random event sequences;

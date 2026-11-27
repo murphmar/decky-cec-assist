@@ -4,7 +4,7 @@ This is a guide to the code: what each part does, how they fit together, and why
 
 ## The idea in one paragraph
 
-CEC Assist does two separate things. **Keep address 4 free** adds a one-line `cecd` drop-in so the Steam Machine registers on HDMI-CEC as a recording device (address 1) and can't take an Apple TV's address (see […another player shares the TV](#another-player-shares-the-tv)). The **wake guard**, which most of the code is about, works like this. After every wake, SteamOS turns the TV on in two ways: Valve's CEC service, `cecd`, wakes it by itself when it becomes active again (its `wake_tv` setting), and `steamos-manager` calls `cecd`'s `Wake()` over D-Bus. If the TV doesn't answer, `cecd` also puts the machine back to sleep (its `allow_standby` setting). CEC Assist works out what woke the machine from the kernel's wakeup counters. If it was the network, it blocks both: a D-Bus policy refuses that one `Wake()` call, and a drop-in config file turns off `cecd`'s own `wake_tv` and `allow_standby`, so the TV is left alone and the machine stays awake. Then it watches for someone using the machine. When that happens, it removes both and calls `Wake()` itself. Everything else in the code exists to make those steps reliable.
+CEC Assist does two separate things. **Keep other players' remotes working** adds a one-line `cecd` drop-in so the Steam Machine registers on HDMI-CEC as a recording device (address 1) and can't take an Apple TV's address (see […another player shares the TV](#another-player-shares-the-tv)). The **wake guard**, which most of the code is about, works like this. After every wake, SteamOS turns the TV on in two ways: Valve's CEC service, `cecd`, wakes it by itself when it becomes active again (its `wake_tv` setting), and `steamos-manager` calls `cecd`'s `Wake()` over D-Bus. If the TV doesn't answer, `cecd` also puts the machine back to sleep (its `allow_standby` setting). CEC Assist works out what woke the machine from the kernel's wakeup counters. If it was the network, it blocks both: a D-Bus policy refuses that one `Wake()` call, and a drop-in config file turns off `cecd`'s own `wake_tv` and `allow_standby`, so the TV is left alone and the machine stays awake. Then it watches for someone using the machine. When that happens, it removes both and calls `Wake()` itself. Everything else in the code exists to make those steps reliable.
 
 ## The parts
 
@@ -114,7 +114,7 @@ Pressing the Guide button on a phone running Steam Link, while streaming from th
 
 The panel listens to `SteamClient.RemotePlay.RegisterForSettingsChanges` and sends the streaming client's name (`strStreamingClientName`, empty when no stream) to `set_streaming`. The engine treats a block as having one or more **causes**, `network` and `stream`:
 
-- A stream starting, with **Leave the TV alone while streaming** on, adds the `stream` cause and installs the block if it isn't there already. If a network wake is already blocking, the cause joins it and the block keeps its start time.
+- A stream starting, with **Don't switch the TV while streaming** on, adds the `stream` cause and installs the block if it isn't there already. If a network wake is already blocking, the cause joins it and the block keeps its start time.
 - While streaming, Steam controller input is ignored (logged once per stream). Physical evdev input and the TV remote still end the block as before.
 - The stream ending removes its cause. If no cause is left, the block comes off **without** waking the TV: whoever is watching the TV keeps what they were watching. If a network wake is still a cause, the block stays until someone sits down.
 - Turning the stream guard or the wake guard off drops only its own cause.
@@ -134,26 +134,26 @@ The policy stays in place through the sleep, and the next wake decides again: an
 
 ### …something goes wrong
 
-| Problem                         | What the engine does                                                                                      |
-| ------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `cecd` isn't on D-Bus           | Warns. There's nothing to block.                                                                          |
-| The policy can't be installed   | Clears the record, stays idle, warns. The TV may wake, as it would without the plugin.                    |
-| The policy can't be removed     | Keeps the record and stays blocking, warns, and retries on the next wake, the next start, or **Restore**. |
-| **Test the block** gets through | Warns that SteamOS may have changed.                                                                      |
-| The delay lock can't be taken   | Warns, and makes the decision just after waking instead.                                                  |
-| Anything unexpected             | Logs it and carries on with the next event; one error can't stop it.                                      |
+| Problem                        | What the engine does                                                                                             |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `cecd` isn't on D-Bus          | Warns. There's nothing to block.                                                                                 |
+| The policy can't be installed  | Clears the record, stays idle, warns. The TV may wake, as it would without the plugin.                           |
+| The policy can't be removed    | Keeps the record and stays blocking, warns, and retries on the next wake, the next start, or **Turn the TV on**. |
+| **Run self-test** gets through | Warns that SteamOS may have changed.                                                                             |
+| The delay lock can't be taken  | Warns, and makes the decision just after waking instead.                                                         |
+| Anything unexpected            | Logs it and carries on with the next event; one error can't stop it.                                             |
 
 ### …another player shares the TV
 
 On HDMI-CEC every device has a logical address. Playback devices (the Steam Machine, an Apple TV, …) can use 4, 8 or 11, and take the first one nobody answers on. The Steam Machine registers again every time the TV turns off or on. If an Apple TV holding address 4 is asleep and doesn't answer at that moment, the Steam Machine takes 4. When the Apple TV wakes it still thinks 4 is its own, so it effectively drops off HDMI-CEC, and its remote can no longer switch the TV. This was seen on a Steam Machine with an LG TV and an Apple TV, after a day of sleep/wake testing with the TV off. Restarting the Apple TV fixed it until the next time.
 
-**Keep address 4 free** (on by default, separate from the wake guard) adds a second `cecd` drop-in, `~/.config/cecd/config.d/zz-cec-assist-address.toml`, with `logical_address = "record"`. `cecd` then registers as a recording device, which uses address 1, so it never competes with players. Libraries such as libCEC (Kodi) default to the same type for the same reason. Tested with the LG and Apple TV: each remote switches the TV, the Steam button switches it back, and the TV remote still controls Steam.
+**Keep other players' remotes working** (on by default, separate from the wake guard) adds a second `cecd` drop-in, `~/.config/cecd/config.d/zz-cec-assist-address.toml`, with `logical_address = "record"`. `cecd` then registers as a recording device, which uses address 1, so it never competes with players. Libraries such as libCEC (Kodi) default to the same type for the same reason. Tested with the LG and Apple TV: each remote switches the TV, the Steam button switches it back, and the TV remote still controls Steam.
 
 The file is added when the plugin starts and the setting is on, and removed only when the setting is turned off or the plugin is uninstalled. Removing it reloads `cecd`, which makes the Steam Machine register again, the very moment it could take address 4, so it's not removed on every unload or update.
 
 ## Design decisions
 
-- **Block the TV wake, not CEC.** The policy refuses only `Wake` on `cecd`'s interface or object, and the drop-in only turns off `wake_tv` and `allow_standby`, and only while the block is in place. `cecd` keeps running, so the TV remote and everything else still work. **Also pause cecd** is an opt-in fallback.
+- **Block the TV wake, not CEC.** The policy refuses only `Wake` on `cecd`'s interface or object, and the drop-in only turns off `wake_tv` and `allow_standby`, and only while the block is in place. `cecd` keeps running, so the TV remote and everything else still work. **Pause HDMI-CEC while leaving the TV alone** is an opt-in fallback.
 - **When unsure, wake the TV.** A wrongly woken TV is the behaviour you'd have without the plugin. A TV that won't wake when you sit down is worse. So an input source beats the network, unknown wakes count as a person by default, and any failure falls back to the TV waking.
 - **One event at a time.** The engine handles events strictly in order, behind a lock, so a quick sleep, wake and button press can never interleave.
 - **Save before change.** The block record is saved before the policy is installed, so a crash at any point leaves enough on disk to finish or undo it.
@@ -164,17 +164,17 @@ The file is added when the plugin starts and the setting is on, and removed only
 
 None of these are officially documented by Valve, so a SteamOS update could change them. Each is used in one place, so a fix would be small:
 
-| What                                                                                                                       | Where                                      | If it changes…                                                                           |
-| -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------- |
-| `steamos-manager` calling `com.steampowered.CecDaemon1.Daemon1.Wake` on `/com/steampowered/CecDaemon1/Daemon` after resume | `system.py` (`CEC_*`, `POLICY_XML`)        | **Test the block** warns; the TV wakes after network wakes, as without the plugin        |
-| `cecd` reading `~/.config/cecd/config.d/*.toml` in name order (`wake_tv`, `allow_standby`), and `Config1.Reload`           | `system.py` (`CECD_*`, `install_override`) | `cecd` wakes the TV by itself after network wakes                                        |
-| `cecd`'s `logical_address = "record"` setting                                                                              | `system.py` (`CECD_ADDRESS`)               | The setting's warning shows; the Steam Machine keeps taking address 4                    |
-| `cecd` owning `com.steampowered.CecDaemon1` on the system or session bus                                                   | `system.py` (`Cecd.find`)                  | Warns that `cecd` isn't running                                                          |
-| The D-Bus daemon honouring `context="mandatory"` policies in `/etc/dbus-1/{system,session}.d`                              | `system.py` (`POLICY_DIRS`)                | **Test the block** warns                                                                 |
-| `/sys/class/wakeup/*/{name,wakeup_count,event_count,device}`                                                               | `system.py` (`read_wakeup_sources`)        | Wakes show as unknown; the user can set sources by hand                                  |
-| logind's `PrepareForSleep` signal and delay locks                                                                          | `system.py` (`SleepHook`, `watch_sleep`)   | The clock check still catches wakes; the block is added just after waking                |
-| `SteamClient.Input.RegisterForControllerStateChanges` / `RegisterForControllerInputMessages`                               | `src/steam.ts`                             | Steam controllers don't end the block; buttons on other devices and **Restore** still do |
-| `SteamClient.RemotePlay.RegisterForSettingsChanges` (`strStreamingClientName`)                                             | `src/steam.ts` (`onStreamChanged`)         | Streams aren't noticed; the Guide button while streaming can switch the TV again         |
+| What                                                                                                                       | Where                                      | If it changes…                                                                                  |
+| -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| `steamos-manager` calling `com.steampowered.CecDaemon1.Daemon1.Wake` on `/com/steampowered/CecDaemon1/Daemon` after resume | `system.py` (`CEC_*`, `POLICY_XML`)        | **Run self-test** warns; the TV wakes after network wakes, as without the plugin                |
+| `cecd` reading `~/.config/cecd/config.d/*.toml` in name order (`wake_tv`, `allow_standby`), and `Config1.Reload`           | `system.py` (`CECD_*`, `install_override`) | `cecd` wakes the TV by itself after network wakes                                               |
+| `cecd`'s `logical_address = "record"` setting                                                                              | `system.py` (`CECD_ADDRESS`)               | The setting's warning shows; the Steam Machine keeps taking address 4                           |
+| `cecd` owning `com.steampowered.CecDaemon1` on the system or session bus                                                   | `system.py` (`Cecd.find`)                  | Warns that `cecd` isn't running                                                                 |
+| The D-Bus daemon honouring `context="mandatory"` policies in `/etc/dbus-1/{system,session}.d`                              | `system.py` (`POLICY_DIRS`)                | **Run self-test** warns                                                                         |
+| `/sys/class/wakeup/*/{name,wakeup_count,event_count,device}`                                                               | `system.py` (`read_wakeup_sources`)        | Wakes show as unknown; the user can set sources by hand                                         |
+| logind's `PrepareForSleep` signal and delay locks                                                                          | `system.py` (`SleepHook`, `watch_sleep`)   | The clock check still catches wakes; the block is added just after waking                       |
+| `SteamClient.Input.RegisterForControllerStateChanges` / `RegisterForControllerInputMessages`                               | `src/steam.ts`                             | Steam controllers don't end the block; buttons on other devices and **Turn the TV on** still do |
+| `SteamClient.RemotePlay.RegisterForSettingsChanges` (`strStreamingClientName`)                                             | `src/steam.ts` (`onStreamChanged`)         | Streams aren't noticed; the Guide button while streaming can switch the TV again                |
 
 ## Working on the code
 

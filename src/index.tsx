@@ -9,16 +9,19 @@ import {
   SettingKey,
   ViewState,
   cecdText,
-  clock,
+  releaseText,
   sourceDetail,
+  statusHint,
   statusText,
-  streamText,
   wakeDetail,
   wakeTitle,
 } from "./view";
 
 const small = { fontSize: "12px", lineHeight: "16px" } as const;
 const faint = { ...small, opacity: 0.6 } as const;
+
+// Kept outside the component so the choice survives closing the menu.
+let troubleshootingOpen = false;
 
 function Toggle(props: { v: ViewState; k: SettingKey; label: string; description?: string; disabled?: boolean }) {
   return (
@@ -34,100 +37,16 @@ function Toggle(props: { v: ViewState; k: SettingKey; label: string; description
   );
 }
 
-function Content() {
-  const [v, setV] = useState<ViewState | null>(store.view);
-  const [busy, setBusy] = useState(false);
-  useEffect(() => store.subscribe(setV), []);
-  useEffect(() => {
-    void actions.refresh();
-  }, []);
-
-  if (!v) {
-    return (
-      <PanelSection>
-        <PanelSectionRow>
-          <div style={small}>Starting…</div>
-        </PanelSectionRow>
-      </PanelSection>
-    );
-  }
-
-  const busyRun = (fn: () => Promise<unknown>) => async () => {
-    setBusy(true);
-    try {
-      await fn();
-    } finally {
-      setBusy(false);
-    }
-  };
+function Troubleshooting(props: { v: ViewState; busy: boolean; run: (fn: () => Promise<unknown>) => () => void }) {
+  const { v, busy, run } = props;
   const off = !v.config.enabled;
   const w = v.lastWake;
-
   return (
     <>
-      {v.warnings.length > 0 && (
-        <PanelSection>
-          {v.warnings.map((warning) => (
-            <PanelSectionRow key={warning.kind}>
-              <div style={{ ...small, color: "#ffb347" }}>⚠ {warning.message}</div>
-            </PanelSectionRow>
-          ))}
-        </PanelSection>
-      )}
-
-      <PanelSection title="Sharing the TV">
-        <Toggle
-          v={v}
-          k="keepAddress4Free"
-          label="Keep address 4 free"
-          description="Registers the Steam Machine as a recording device (CEC address 1), so an Apple TV or other player can't lose its address and its remote keeps switching the TV."
-        />
-      </PanelSection>
-
-      <PanelSection title="Streaming">
-        <Toggle
-          v={v}
-          k="streamGuard"
-          label="Leave the TV alone while streaming"
-          description="While Steam Link or Remote Play is streaming from this machine, don't turn the TV on or switch its input, even when the stream's controller presses the Steam button."
-        />
-        <PanelSectionRow>
-          <div style={faint}>{streamText(v)}</div>
-        </PanelSectionRow>
-      </PanelSection>
-
-      <PanelSection title="Wake guard">
-        <Toggle
-          v={v}
-          k="enabled"
-          label="Leave the TV alone after network wakes"
-          description="When Wake-on-LAN or a stream wakes this machine, don't turn the TV on or switch its input."
-        />
-        <PanelSectionRow>
-          <div style={{ ...small, padding: "4px 0" }}>
-            <div>{statusText(v)}</div>
-            {v.lastRelease && (
-              <div style={{ opacity: 0.6 }}>
-                HDMI-CEC restored {clock(v.lastRelease.time)}: {v.lastRelease.why}
-              </div>
-            )}
-          </div>
-        </PanelSectionRow>
-        {v.state === "blocking" && (
-          <PanelSectionRow>
-            <ButtonItem layout="below" disabled={busy} onClick={busyRun(actions.releaseNow)}>
-              Restore HDMI-CEC and wake the TV
-            </ButtonItem>
-          </PanelSectionRow>
-        )}
-      </PanelSection>
-
-      <PanelSection title="Wake guard: last wake">
+      <PanelSection title="Last wake">
         {!w && (
           <PanelSectionRow>
-            <div style={{ ...small, opacity: 0.8 }}>
-              Put the machine to sleep and wake it once, and what woke it will show up here.
-            </div>
+            <div style={faint}>Sleep and wake the Steam Machine once, and what woke it shows up here.</div>
           </PanelSectionRow>
         )}
         {w && (
@@ -136,6 +55,11 @@ function Content() {
               <div>{wakeTitle(w)}</div>
               <div style={{ opacity: 0.6 }}>{wakeDetail(w, v.config.unknownWakeBlocks)}</div>
             </div>
+          </PanelSectionRow>
+        )}
+        {w && w.sources.length > 0 && (
+          <PanelSectionRow>
+            <div style={faint}>If a wake was read wrong, choose what its source means:</div>
           </PanelSectionRow>
         )}
         {w?.sources.map((s) => (
@@ -151,20 +75,15 @@ function Content() {
             />
           </PanelSectionRow>
         ))}
-        {w && w.sources.length === 0 && (
-          <PanelSectionRow>
-            <div style={faint}>No wakeup counter moved during that sleep.</div>
-          </PanelSectionRow>
-        )}
       </PanelSection>
 
-      <PanelSection title="Wake guard: wake the TV again when…">
+      <PanelSection title="After a network wake, turn the TV on when…">
         <Toggle
           v={v}
           k="releaseOnButton"
           label="A button is pressed"
           disabled={off}
-          description="Controllers, keyboards, mice and the TV remote. Remote Play input doesn't count."
+          description="On a controller, keyboard or the TV remote."
         />
         <Toggle v={v} k="releaseOnNewDevice" label="A controller connects" disabled={off} />
         <Toggle
@@ -172,58 +91,143 @@ function Content() {
           k="releaseOnSteamInput"
           label="Steam sees controller input"
           disabled={off}
-          description="Needed for Steam controllers. Turn off if streamed input wakes the TV."
-        />
-        <Toggle
-          v={v}
-          k="wakeTvOnRelease"
-          label="Then turn the TV on"
-          disabled={off}
-          description="Otherwise HDMI-CEC is only restored."
+          description="Needed for Steam controllers. Turn off if another device's input turns the TV on."
         />
       </PanelSection>
 
-      <PanelSection title="Wake guard: advanced">
+      <PanelSection title="More options">
         <Toggle
           v={v}
-          k="armBeforeSleep"
-          label="Block before sleeping"
+          k="unknownWakeBlocks"
+          label="Leave the TV alone if unsure"
           disabled={off}
-          description="Safest timing: block first, then allow on wakes a person caused."
+          description="When it can't tell what woke the Steam Machine. Otherwise the TV turns on."
         />
-        <Toggle v={v} k="unknownWakeBlocks" label="Leave the TV alone if unsure" disabled={off} />
         <Toggle
           v={v}
           k="pauseCecd"
-          label="Also pause cecd"
+          label="Pause HDMI-CEC while leaving the TV alone"
           disabled={off}
-          description="If the TV still switches input after a network wake. The TV remote won't work while paused."
+          description="Try this if the TV still switches. The TV remote won't control Steam meanwhile."
         />
         <PanelSectionRow>
-          <ButtonItem layout="below" disabled={busy} onClick={busyRun(actions.testGuard)}>
-            Test the block
+          <ButtonItem layout="below" disabled={busy} onClick={run(actions.testGuard)}>
+            Run self-test
           </ButtonItem>
         </PanelSectionRow>
         <PanelSectionRow>
           <ButtonItem
             layout="below"
             disabled={busy || off || v.state === "blocking"}
-            onClick={busyRun(actions.simulateNetworkWake)}
+            onClick={run(actions.simulateNetworkWake)}
           >
-            Act as if woken by the network
+            Act as if woken over the network
           </ButtonItem>
         </PanelSectionRow>
         <PanelSectionRow>
-          <ButtonItem layout="below" disabled={busy} onClick={busyRun(actions.wakeTvNow)}>
-            Wake the TV now
+          <ButtonItem layout="below" disabled={busy} onClick={run(actions.wakeTvNow)}>
+            Turn the TV on now
           </ButtonItem>
         </PanelSectionRow>
         <PanelSectionRow>
           <div style={faint}>
-            {cecdText(v)} · block {v.guardInstalled ? "on" : "off"} · sleep hook {v.sleepHook ? "on" : "off"}
+            {[releaseText(v), cecdText(v)].filter(Boolean).map((line) => (
+              <div key={line}>{line}</div>
+            ))}
           </div>
         </PanelSectionRow>
       </PanelSection>
+    </>
+  );
+}
+
+function Content() {
+  const [v, setV] = useState<ViewState | null>(store.view);
+  const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(troubleshootingOpen);
+  useEffect(() => store.subscribe(setV), []);
+  useEffect(() => {
+    void actions.refresh();
+  }, []);
+
+  if (!v) {
+    return (
+      <PanelSection>
+        <PanelSectionRow>
+          <div style={small}>Starting…</div>
+        </PanelSectionRow>
+      </PanelSection>
+    );
+  }
+
+  const run = (fn: () => Promise<unknown>) => async () => {
+    setBusy(true);
+    try {
+      await fn();
+    } finally {
+      setBusy(false);
+    }
+  };
+  const hint = statusHint(v);
+
+  return (
+    <>
+      <PanelSection>
+        {v.warnings.map((warning) => (
+          <PanelSectionRow key={warning.kind}>
+            <div style={{ ...small, color: "#ffb347" }}>⚠ {warning.message}</div>
+          </PanelSectionRow>
+        ))}
+        <PanelSectionRow>
+          <div style={{ ...small, padding: "4px 0" }}>
+            <div>{statusText(v)}</div>
+            {hint && <div style={{ opacity: 0.6 }}>{hint}</div>}
+          </div>
+        </PanelSectionRow>
+        {v.state === "blocking" && (
+          <PanelSectionRow>
+            <ButtonItem layout="below" disabled={busy} onClick={run(actions.releaseNow)}>
+              Turn the TV on
+            </ButtonItem>
+          </PanelSectionRow>
+        )}
+      </PanelSection>
+
+      <PanelSection title="Settings">
+        <Toggle
+          v={v}
+          k="enabled"
+          label="Don't turn on the TV for network wakes"
+          description="When a phone or another device wakes the Steam Machine over the network, the TV stays as it is until someone picks up a controller."
+        />
+        <Toggle
+          v={v}
+          k="streamGuard"
+          label="Don't switch the TV while streaming"
+          description="While Steam Link or Remote Play streams from the Steam Machine, the TV stays as it is."
+        />
+        <Toggle
+          v={v}
+          k="keepAddress4Free"
+          label="Keep other players' remotes working"
+          description="Stops the Steam Machine taking an Apple TV's (or other player's) HDMI-CEC spot, so that player's remote can still switch the TV."
+        />
+      </PanelSection>
+
+      <PanelSection>
+        <PanelSectionRow>
+          <ButtonItem
+            layout="below"
+            onClick={() => {
+              troubleshootingOpen = !open;
+              setOpen(!open);
+            }}
+          >
+            {open ? "Hide troubleshooting" : "Troubleshooting"}
+          </ButtonItem>
+        </PanelSectionRow>
+      </PanelSection>
+      {open && <Troubleshooting v={v} busy={busy} run={run} />}
     </>
   );
 }

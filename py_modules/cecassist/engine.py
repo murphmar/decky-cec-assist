@@ -187,7 +187,7 @@ class Engine:
         await self._run(lambda: self._set_override(name, mode))
 
     async def release_now(self) -> None:
-        await self._run(lambda: self._unblock("restored from the panel", wake_tv=True))
+        await self._run(lambda: self._unblock("turned on from the panel", wake_tv=True))
 
     async def simulate_network_wake(self) -> None:
         async def go():
@@ -201,8 +201,8 @@ class Engine:
 
         async def go():
             if self.state == "blocking":
-                await self._unblock("woken from the panel", wake_tv=True)
-                result.update(ok=self.state == "idle", message="Restored HDMI-CEC and woke the TV")
+                await self._unblock("turned on from the panel", wake_tv=True)
+                result.update(ok=self.state == "idle", message="TV turned on")
             else:
                 ok, message = await self.host.call_wake()
                 result.update(ok=ok, message=message)
@@ -346,7 +346,7 @@ class Engine:
         if self.state == "blocking":
             # Stay blocked through the sleep; the wake decides what's next.
             self.host.stop_watching()
-        elif self.config["enabled"] and self.config["armBeforeSleep"]:
+        elif self.config["enabled"]:
             if await self.host.install_guard():
                 self.state = "armed"
                 self.reason = "Going to sleep"
@@ -367,14 +367,14 @@ class Engine:
 
         remote = report["kind"] == "remote" or (report["kind"] == "unknown" and self.config["unknownWakeBlocks"])
         if self.config["enabled"] and remote:
-            await self._block("Woken by network", "network")
+            await self._block("Woken over the network", "network")
         else:
             # Lift the block straight away. While it was in place cecd skipped
             # its own TV wake on resume, so do that wake for it, if Steam's
             # setting says to wake the TV.
             guarded = self.state in ("armed", "blocking")
             wake_tv = guarded and await self.host.user_wakes_tv()
-            await self._unblock(f"woken by {report['kind']}", wake_tv=wake_tv)
+            await self._unblock(WOKEN_BY[report["kind"]], wake_tv=wake_tv)
         await self._update_sleep_hook()
 
     async def _stream(self, client: str) -> None:
@@ -426,7 +426,7 @@ class Engine:
             return
         if self.since is not None and self.host.now() - self.since < grace:
             return
-        await self._unblock(detail, wake_tv=self.config["wakeTvOnRelease"])
+        await self._unblock(detail, wake_tv=True)
 
     async def _set_setting(self, key: str, value) -> None:
         if key not in TOGGLES or not isinstance(value, bool):
@@ -451,7 +451,7 @@ class Engine:
             elif not value and self.paused:
                 await self.host.resume_cecd()
                 self.paused = False
-        if key in ("enabled", "armBeforeSleep"):
+        if key == "enabled":
             await self._update_sleep_hook()
         if key == "keepAddress4Free":
             await self._update_address()
@@ -491,7 +491,7 @@ class Engine:
         if not await self.host.install_guard() and not self.host.guard_installed():
             self._warn("guard-failed", GUARD_FAILED)
             self.host.log("error", f"{reason}; couldn't block the TV wake")
-            self.host.notify("CEC Assist", "Couldn't block the TV wake")
+            self.host.notify("CEC Assist", "Couldn't keep the TV from waking")
             self.config["block"] = None
             await self._save()
             self.state, self.reason, self.since = "idle", "", None
@@ -518,9 +518,9 @@ class Engine:
             # start, or the Restore button.
             self._warn("release-failed", RELEASE_FAILED)
             self.host.log("error", f"{reason}; couldn't remove the block")
-            self.host.notify("CEC Assist", "Couldn't restore HDMI-CEC")
+            self.host.notify("CEC Assist", "Couldn't let the TV wake again")
             self.state = "blocking"
-            self.reason = "Couldn't restore HDMI-CEC"
+            self.reason = "Couldn't let the TV wake again"
             return
         self._clear("release-failed")
         self.causes = set()
@@ -536,10 +536,10 @@ class Engine:
             ok, message = await self.host.call_wake()
             self.host.log("info" if ok else "warning", f"Wake TV: {'ok' if ok else 'failed'} {message}".strip())
             if was == "blocking" or not ok:
-                self.host.notify("CEC Assist", "TV woken" if ok else "Couldn't wake the TV")
+                self.host.notify("CEC Assist", "TV turned on" if ok else "Couldn't turn the TV on")
 
     async def _update_sleep_hook(self) -> None:
-        want = self.config["enabled"] and self.config["armBeforeSleep"]
+        want = self.config["enabled"]
         if want and not self.sleep_hook:
             self.sleep_hook = await self.host.hold_sleep()
             if self.sleep_hook:
@@ -553,10 +553,11 @@ class Engine:
                 self.sleep_hook = False
 
 
-NOTICES = {"network": "TV left alone (network wake)", "stream": "TV left alone while streaming"}
-CECD_MISSING = "Valve's CEC service (cecd) isn't running, so there's nothing to guard. Is HDMI-CEC on in Settings?"
-GUARD_FAILED = "Couldn't block the TV wake. The TV may turn on after network wakes."
-GUARD_INEFFECTIVE = "The block didn't stop a test wake. A SteamOS update may have changed how CEC works."
-RELEASE_FAILED = "Couldn't restore the TV wake. Press Restore to try again."
-ADDRESS_FAILED = "Couldn't change the Steam Machine's CEC address. Another player (like an Apple TV) may lose its own."
-NO_SLEEP_HOOK = "Couldn't hook into sleep, so the block is added just after waking instead."
+NOTICES = {"network": "Left the TV alone: woken over the network", "stream": "Left the TV alone while streaming"}
+WOKEN_BY = {"remote": "woken over the network", "person": "woken by a person", "unknown": "woken by something unknown"}
+CECD_MISSING = "HDMI-CEC seems to be off, so there's nothing to do. Check that it's on in Steam's settings."
+GUARD_FAILED = "Couldn't keep the TV from waking. It may turn on after network wakes and while streaming."
+GUARD_INEFFECTIVE = "The self-test failed, so the TV may still wake. A SteamOS update may have changed something."
+RELEASE_FAILED = "The TV can't be woken right now. Press Turn the TV on to try again."
+ADDRESS_FAILED = "Couldn't keep other players' remotes working. An Apple TV's remote may stop switching the TV."
+NO_SLEEP_HOOK = "Couldn't hook into sleep. Network wakes are still caught, just a moment later."

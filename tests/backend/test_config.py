@@ -18,7 +18,7 @@ def test_defaults_for_garbage():
 
 def test_defaults():
     c = cfg.default_config()
-    assert c["enabled"] and c["armBeforeSleep"] and c["wakeTvOnRelease"]
+    assert c["enabled"] and c["streamGuard"] and "armBeforeSleep" not in c
     assert not c["unknownWakeBlocks"] and not c["pauseCecd"]
     assert c["block"] is None and c["sourceOverrides"] == {}
 

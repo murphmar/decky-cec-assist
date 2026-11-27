@@ -28,9 +28,7 @@ export interface WakeReport {
 
 export interface Settings {
   enabled: boolean;
-  armBeforeSleep: boolean;
   unknownWakeBlocks: boolean;
-  wakeTvOnRelease: boolean;
   releaseOnButton: boolean;
   releaseOnNewDevice: boolean;
   releaseOnSteamInput: boolean;
@@ -66,9 +64,9 @@ export interface ViewState {
 
 export const OVERRIDE_OPTIONS: { data: Override; label: string }[] = [
   { data: "", label: "Automatic" },
-  { data: "remote", label: "Network: leave the TV alone" },
-  { data: "person", label: "Person: wake the TV" },
-  { data: "ignore", label: "Ignore this source" },
+  { data: "remote", label: "Network (leave the TV alone)" },
+  { data: "person", label: "Person (turn the TV on)" },
+  { data: "ignore", label: "Ignore" },
 ];
 
 export function clock(ms: number | null | undefined): string {
@@ -77,32 +75,41 @@ export function clock(ms: number | null | undefined): string {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
+/** One line saying what CEC Assist is doing right now. */
 export function statusText(v: ViewState): string {
-  if (!v.config.enabled) return "Off: the TV wakes after every wake, as SteamOS does";
-  switch (v.state) {
-    case "blocking": {
-      const at = clock(v.since);
-      return `Leaving the TV alone${at ? ` since ${at}` : ""} (${v.reason || "network wake"})`;
-    }
-    case "armed":
-      return "Going to sleep";
-    default:
-      return "On: the TV is left alone after network wakes";
+  if (v.state === "blocking") {
+    if (v.causes.includes("stream"))
+      return `Leaving the TV alone while streaming to ${v.streaming || "another device"}`;
+    return "Leaving the TV alone after a network wake";
   }
+  if (v.state === "armed") return "Going to sleep";
+  if (!v.config.enabled && !v.config.streamGuard) return "Off: the TV turns on and switches as usual";
+  return "Ready";
 }
 
-export function streamText(v: ViewState): string {
-  if (!v.streaming) return "Not streaming";
-  if (v.causes.includes("stream")) return `Streaming to ${v.streaming}: TV left alone`;
-  return `Streaming to ${v.streaming}`;
+/** What ends the current wait, or "" when there's nothing to say. */
+export function statusHint(v: ViewState): string {
+  if (v.state !== "blocking") return "";
+  if (v.causes.includes("stream")) {
+    return v.causes.includes("network")
+      ? "After the stream, it turns on when someone picks up a controller."
+      : "Back to normal when the stream ends.";
+  }
+  return "It turns on when someone picks up a controller.";
+}
+
+/** When things last went back to normal, and why. */
+export function releaseText(v: ViewState): string {
+  if (!v.lastRelease) return "";
+  return `Back to normal at ${clock(v.lastRelease.time)}: ${v.lastRelease.why}`;
 }
 
 export function wakeTitle(w: WakeReport): string {
   switch (w.kind) {
     case "remote":
-      return "Network wake: TV left alone";
+      return "Woken over the network: TV left alone";
     case "person":
-      return "Woken by a person or device: TV woken";
+      return "Woken by a person: TV turned on";
     default:
       return "Couldn't tell what woke it";
   }
@@ -124,8 +131,8 @@ export function formatDuration(seconds: number): string {
 }
 
 const CATEGORY_TEXT: Record<string, string> = {
-  network: "network device",
-  input: "input or other device",
+  network: "network",
+  input: "controller, USB or button",
   other: "system",
 };
 
@@ -133,10 +140,10 @@ export function sourceDetail(s: WakeSource): string {
   const what = CATEGORY_TEXT[s.category] ?? s.category;
   const counted =
     s.decision === "remote" ? "counts as network" : s.decision === "person" ? "counts as a person" : "ignored";
-  return `${what} · ${counted}${s.override ? " (your choice)" : ""}`;
+  return `${what} · ${counted}${s.override ? " (set by you)" : ""}`;
 }
 
 export function cecdText(v: ViewState): string {
-  if (!v.cecd) return "cecd not found";
-  return `cecd on the ${v.cecd.bus} bus${v.cecd.pid ? ` (pid ${v.cecd.pid})` : ""}`;
+  if (!v.cecd) return "HDMI-CEC service not found";
+  return `HDMI-CEC service: ${v.cecd.bus} bus${v.cecd.pid ? `, pid ${v.cecd.pid}` : ""}`;
 }
