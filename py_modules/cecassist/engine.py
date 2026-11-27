@@ -142,6 +142,12 @@ class Engine:
         self.cecd: dict | None = None
         self.sleep_hook = False
         self.paused = False
+        # What keeps the block in place: "network" and/or "stream".
+        self.causes: set[str] = set()
+        # The device Steam is streaming to, or "".
+        self.streaming = ""
+        self._stream_reported = False
+        self._ignored_steam_input = False
         self.warnings: dict[str, str] = {}
         self._lock = asyncio.Lock()
 
@@ -164,6 +170,10 @@ class Engine:
         """The machine woke up. `snapshot` is the wakeup counters right now."""
         await self._run(lambda: self._resume(snapshot, slept_s))
 
+    async def on_stream(self, client: str) -> None:
+        """Steam reported the stream state: the client's name, or "" when none."""
+        await self._run(lambda: self._stream(client if isinstance(client, str) else ""))
+
     async def on_activity(self, kind: str, detail: str) -> None:
         """Someone used an input ("button", "device" or "steam")."""
         await self._run(lambda: self._activity(kind, detail))
@@ -182,7 +192,7 @@ class Engine:
     async def simulate_network_wake(self) -> None:
         async def go():
             if self.config["enabled"]:
-                await self._block("Simulated network wake")
+                await self._block("Simulated network wake", "network")
 
         await self._run(go)
 
@@ -266,6 +276,8 @@ class Engine:
             "cecd": self.cecd,
             "guardInstalled": self.host.guard_installed(),
             "sleepHook": self.sleep_hook,
+            "streaming": self.streaming,
+            "causes": sorted(self.causes),
             "warnings": [{"kind": k, "message": m} for k, m in self.warnings.items()],
         }
 
@@ -305,9 +317,12 @@ class Engine:
             self.host.log("warning", "cecd not found on D-Bus")
 
         block = self.config["block"]
-        if block and block["bootId"] == self.host.boot_id() and self.config["enabled"]:
+        wanted = {"network": self.config["enabled"], "stream": self.config["streamGuard"]}
+        causes = [c for c in block["causes"] if wanted[c]] if block else []
+        if block and block["bootId"] == self.host.boot_id() and causes:
             self.host.log("info", f"Still blocking after a restart ({block['reason']})")
-            await self._block(block["reason"], since=block["since"])
+            for cause in causes:
+                await self._block(block["reason"], cause, since=block["since"])
         else:
             if block:
                 self.config["block"] = None
@@ -352,7 +367,7 @@ class Engine:
 
         remote = report["kind"] == "remote" or (report["kind"] == "unknown" and self.config["unknownWakeBlocks"])
         if self.config["enabled"] and remote:
-            await self._block("Woken by network")
+            await self._block("Woken by network", "network")
         else:
             # Lift the block straight away. While it was in place cecd skipped
             # its own TV wake on resume, so do that wake for it, if Steam's
@@ -362,8 +377,49 @@ class Engine:
             await self._unblock(f"woken by {report['kind']}", wake_tv=wake_tv)
         await self._update_sleep_hook()
 
+    async def _stream(self, client: str) -> None:
+        first, self._stream_reported = not self._stream_reported, True
+        if client == self.streaming and not first:
+            return
+        previous, self.streaming = self.streaming, client
+        if client:
+            self._ignored_steam_input = False
+            self.host.log("info", f"Streaming to {client}")
+            if self.config["streamGuard"]:
+                await self._block(f"Streaming to {client}", "stream")
+        else:
+            if previous:
+                self.host.log("info", f"Stream to {previous} ended")
+            # Also clears a stream block picked up again after a restart, if
+            # the stream ended while the plugin wasn't running.
+            await self._drop_cause("stream", f"stream to {previous or 'a device'} ended")
+
+    async def _drop_cause(self, cause: str, reason: str) -> None:
+        """Stops `cause` keeping the block in place, never waking the TV."""
+        if self.state == "blocking" and not self.causes:
+            # A block whose removal failed earlier: try again.
+            await self._unblock(reason, wake_tv=False)
+            return
+        if self.state != "blocking" or cause not in self.causes:
+            return
+        self.causes.discard(cause)
+        if self.causes:
+            if self.config["block"]:
+                self.config["block"]["causes"] = sorted(self.causes)
+                await self._save()
+        else:
+            await self._unblock(reason, wake_tv=False)
+
     async def _activity(self, kind: str, detail: str) -> None:
         if self.state != "blocking" or kind not in ACTIVITY:
+            return
+        if kind == "steam" and self.streaming:
+            # Steam reports a streamed controller (Steam Link, Remote Play)
+            # just like a real one, so while a stream runs it's not a sign
+            # that someone is at the TV.
+            if not self._ignored_steam_input:
+                self._ignored_steam_input = True
+                self.host.log("info", f"Ignoring {detail} while streaming to {self.streaming}")
             return
         setting, grace = ACTIVITY[kind]
         if not self.config[setting]:
@@ -379,8 +435,16 @@ class Engine:
         self.config[key] = value
         await self._save()
         self.host.log("info", f"{key}: {value}")
-        if key == "enabled" and not value and self.state != "idle":
-            await self._unblock("turned off", wake_tv=False)
+        if key == "enabled" and not value:
+            if self.state == "armed":
+                await self._unblock("turned off", wake_tv=False)
+            else:
+                await self._drop_cause("network", "wake guard turned off")
+        if key == "streamGuard":
+            if value and self.streaming:
+                await self._block(f"Streaming to {self.streaming}", "stream")
+            elif not value:
+                await self._drop_cause("stream", "stream guard turned off")
         if key == "pauseCecd" and self.state == "blocking":
             if value and not self.paused:
                 self.paused = await self.host.pause_cecd()
@@ -410,11 +474,17 @@ class Engine:
                     s["override"] = mode
                     s["decision"] = mode or CATEGORY_DECISION.get(s["category"], "person")
 
-    async def _block(self, reason: str, since: float | None = None) -> None:
-        since = since if since is not None else self.host.now()
+    async def _block(self, reason: str, cause: str, since: float | None = None) -> None:
+        joining = self.state == "blocking"
+        if since is None:
+            # A different cause joining an existing block keeps its start time;
+            # the same cause again (another network wake) starts it afresh.
+            keep = joining and cause not in self.causes and self.since is not None
+            since = self.since if keep else self.host.now()
+        causes = sorted(self.causes | {cause}) if joining else [cause]
         # Record the block BEFORE changing anything, so a restart mid-way
         # knows to pick it up (or clean it up after a reboot).
-        self.config["block"] = {"since": since, "bootId": self.host.boot_id(), "reason": reason}
+        self.config["block"] = {"since": since, "bootId": self.host.boot_id(), "reason": reason, "causes": causes}
         await self._save()
         # A block already in place still counts, even if re-installing failed
         # (cecd gone, say): reporting idle would hide it.
@@ -431,10 +501,11 @@ class Engine:
             self.paused = await self.host.pause_cecd()
         self.host.start_watching()
         was = self.state
+        self.causes = set(causes)
         self.state, self.reason, self.since = "blocking", reason, since
         if was != "blocking":
             self.host.log("info", f"{reason}; blocking the TV wake")
-            self.host.notify("CEC Assist", "TV left alone (network wake)")
+            self.host.notify("CEC Assist", NOTICES[cause])
 
     async def _unblock(self, reason: str, wake_tv: bool) -> None:
         was = self.state
@@ -452,6 +523,7 @@ class Engine:
             self.reason = "Couldn't restore HDMI-CEC"
             return
         self._clear("release-failed")
+        self.causes = set()
         self.state, self.reason, self.since = "idle", "", None
         if self.config["block"]:
             self.config["block"] = None
@@ -481,6 +553,7 @@ class Engine:
                 self.sleep_hook = False
 
 
+NOTICES = {"network": "TV left alone (network wake)", "stream": "TV left alone while streaming"}
 CECD_MISSING = "Valve's CEC service (cecd) isn't running, so there's nothing to guard. Is HDMI-CEC on in Settings?"
 GUARD_FAILED = "Couldn't block the TV wake. The TV may turn on after network wakes."
 GUARD_INEFFECTIVE = "The block didn't stop a test wake. A SteamOS update may have changed how CEC works."

@@ -102,6 +102,7 @@ ALLOWED_BACKEND_METHODS = {
     "test_guard",
     "wake_tv_now",
     "steam_input",
+    "set_streaming",
     "log",
 }
 

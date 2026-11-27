@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { onControllerButton, throttle } from "../../src/steam";
+import { onControllerButton, onStreamChanged, throttle } from "../../src/steam";
 
 const g = globalThis as Record<string, unknown>;
 
@@ -31,7 +31,7 @@ describe("onControllerButton", () => {
     callbacks.state([{ unControllerIndex: 0, ulButtons: 0 }]);
     expect(cb).not.toHaveBeenCalled();
     callbacks.state([{ unControllerIndex: 0, ulButtons: 4096 }]);
-    expect(cb).toHaveBeenCalledWith("controller button");
+    expect(cb).toHaveBeenCalledWith("controller 0 button");
     // The same held state again isn't a new press.
     callbacks.state([{ unControllerIndex: 0, ulButtons: 4096 }]);
     expect(cb).toHaveBeenCalledTimes(1);
@@ -59,8 +59,10 @@ describe("onControllerButton", () => {
     expect(cb).not.toHaveBeenCalled();
     callbacks.messages([{ nA: 1, bS: true }]);
     callbacks.messages([{ bPressed: true }]);
-    callbacks.messages(0, 3, true);
+    callbacks.messages(1, 0, true);
     expect(cb).toHaveBeenCalledTimes(3);
+    // Which controller and button, to trace a false trigger in the log.
+    expect(cb).toHaveBeenLastCalledWith("controller 1 button 0");
   });
 
   it("unregisters everything, even if Steam throws", () => {
@@ -104,5 +106,53 @@ describe("throttle", () => {
     t();
     t();
     expect(fn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("onStreamChanged", () => {
+  it("reports the streaming device, then changes, then unregisters", () => {
+    let fire: (s: unknown) => void = () => {};
+    const unregister = vi.fn();
+    g.SteamClient = {
+      RemotePlay: {
+        RegisterForSettingsChanges: (cb: (s: unknown) => void) => {
+          fire = cb;
+          return { unregister };
+        },
+      },
+    };
+    const seen: string[] = [];
+    const stop = onStreamChanged((c) => seen.push(c));
+    fire({ strStreamingClientName: "iPhone" });
+    fire({ strStreamingClientName: "" });
+    fire({});
+    fire(null);
+    expect(seen).toEqual(["iPhone", "", "", ""]);
+    stop();
+    expect(unregister).toHaveBeenCalled();
+  });
+
+  it("copes with a missing or failing API", () => {
+    expect(() => onStreamChanged(() => {})()).not.toThrow();
+    g.SteamClient = { RemotePlay: {} };
+    expect(() => onStreamChanged(() => {})()).not.toThrow();
+    g.SteamClient = {
+      RemotePlay: {
+        RegisterForSettingsChanges: () => {
+          throw new Error("no");
+        },
+      },
+    };
+    expect(() => onStreamChanged(() => {})()).not.toThrow();
+    g.SteamClient = {
+      RemotePlay: {
+        RegisterForSettingsChanges: () => ({
+          unregister: () => {
+            throw new Error("gone");
+          },
+        }),
+      },
+    };
+    expect(() => onStreamChanged(() => {})()).not.toThrow();
   });
 });

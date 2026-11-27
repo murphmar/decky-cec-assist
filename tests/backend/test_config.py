@@ -28,7 +28,12 @@ def test_keeps_valid_values():
         "version": 1,
         **{k: not v for k, v in cfg.TOGGLES.items()},
         "sourceOverrides": {"0000:00:02.1": "remote", "PNP0C0D:00": "ignore", "xhci": "person"},
-        "block": {"since": 1795564389300, "bootId": "1b2c", "reason": "Woken by network"},
+        "block": {
+            "since": 1795564389300,
+            "bootId": "1b2c",
+            "reason": "Woken by network",
+            "causes": ["network", "stream"],
+        },
     }
     assert cfg.normalize_config(data) == data
 
@@ -123,3 +128,15 @@ def test_cleanup_failure_after_a_failed_save_is_ignored(tmp_path, monkeypatch):
     monkeypatch.setattr(os, "unlink", lambda p: (_ for _ in ()).throw(OSError("also no")))
     with pytest.raises(OSError):
         cfg.write_json_atomic(path, {})
+
+
+def test_block_causes():
+    base = {"since": 1, "bootId": "b", "reason": "r"}
+    # Saved before causes existed: it was a network block.
+    assert cfg.normalize_config({"block": base})["block"]["causes"] == ["network"]
+    assert cfg.normalize_config({"block": {**base, "causes": ["stream", "bogus", "stream"]}})["block"]["causes"] == [
+        "stream"
+    ]
+    # No valid cause left: no block.
+    assert cfg.normalize_config({"block": {**base, "causes": ["bogus"]}})["block"] is None
+    assert cfg.normalize_config({"block": {**base, "causes": []}})["block"] is None

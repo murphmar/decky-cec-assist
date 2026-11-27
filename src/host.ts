@@ -1,7 +1,7 @@
 // Connects the panel to the Python backend, which makes every decision.
 
 import { addEventListener, callable, removeEventListener, toaster } from "@decky/api";
-import { onControllerButton, throttle } from "./steam";
+import { onControllerButton, onStreamChanged, throttle } from "./steam";
 import type { Override, SettingKey, ViewState } from "./view";
 
 const getState = callable<[], ViewState>("get_state");
@@ -12,6 +12,7 @@ const simulateNetworkWake = callable<[], ViewState>("simulate_network_wake");
 const testGuard = callable<[], { blocked: boolean; message: string }>("test_guard");
 const wakeTvNow = callable<[], { ok: boolean; message: string }>("wake_tv_now");
 const steamInput = callable<[detail: string], void>("steam_input");
+const setStreaming = callable<[client: string], void>("set_streaming");
 const backendLog = callable<[level: string, message: string], void>("log");
 
 export function log(level: "info" | "warning" | "error", message: string) {
@@ -79,9 +80,16 @@ export function connect(): () => void {
   // Only bother the backend while it's blocking and wants to hear about it.
   const report = throttle((what: string) => {
     const v = store.view;
-    if (v?.state === "blocking" && v.config.releaseOnSteamInput) steamInput(what).catch(() => {});
+    if (v?.state === "blocking" && v.config.releaseOnSteamInput) steamInput(`Steam: ${what}`).catch(() => {});
   }, 1000);
   unsubs.push(onControllerButton(report));
+
+  // The backend decides what a stream means; just tell it.
+  unsubs.push(
+    onStreamChanged((client) => {
+      setStreaming(client).catch((e) => log("warning", `Couldn't report the stream: ${e}`));
+    }),
+  );
 
   void actions.refresh();
   return () => unsubs.forEach((u) => u());

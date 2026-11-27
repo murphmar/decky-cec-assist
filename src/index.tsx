@@ -12,6 +12,7 @@ import {
   clock,
   sourceDetail,
   statusText,
+  streamText,
   wakeDetail,
   wakeTitle,
 } from "./view";
@@ -81,6 +82,18 @@ function Content() {
           label="Keep address 4 free"
           description="Registers the Steam Machine as a recording device (CEC address 1), so an Apple TV or other player can't lose its address and its remote keeps switching the TV."
         />
+      </PanelSection>
+
+      <PanelSection title="Streaming">
+        <Toggle
+          v={v}
+          k="streamGuard"
+          label="Leave the TV alone while streaming"
+          description="While Steam Link or Remote Play is streaming from this machine, don't turn the TV on or switch its input, even when the stream's controller presses the Steam button."
+        />
+        <PanelSectionRow>
+          <div style={faint}>{streamText(v)}</div>
+        </PanelSectionRow>
       </PanelSection>
 
       <PanelSection title="Wake guard">

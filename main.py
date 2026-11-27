@@ -138,8 +138,11 @@ class Plugin:
     async def wake_tv_now(self) -> dict:
         return await self.engine.wake_tv_now()
 
+    async def set_streaming(self, client: str) -> None:
+        await self.engine.on_stream(client)
+
     async def steam_input(self, detail: str) -> None:
-        await self.engine.on_activity("steam", f"Steam: {detail}")
+        await self.engine.on_activity("steam", detail if detail.startswith("Steam: ") else f"Steam: {detail}")
 
     async def log(self, level: str, message: str) -> None:
         self.host.log(level if level in ("warning", "error") else "info", f"[frontend] {message}")

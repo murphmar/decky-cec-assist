@@ -108,6 +108,19 @@ While blocking, the backend watches every **physical** input device: controllers
 
 The engine then removes the block, deletes the block record, waits 300 ms and calls `Wake()`: the TV turns on and switches input, just as if the machine had been woken normally.
 
+### …a Steam stream starts
+
+Pressing the Guide button on a phone running Steam Link, while streaming from the Steam Machine, arrives as Steam controller input. Before stream awareness this ended a network-wake block and woke the TV, switching it away from whatever was on (seen on the hardware: `HDMI-CEC restored: Steam: controller input`, then `Wake TV: ok`). Even without a block, Steam itself can ask for the TV when the Guide button is pressed.
+
+The panel listens to `SteamClient.RemotePlay.RegisterForSettingsChanges` and sends the streaming client's name (`strStreamingClientName`, empty when no stream) to `set_streaming`. The engine treats a block as having one or more **causes**, `network` and `stream`:
+
+- A stream starting, with **Leave the TV alone while streaming** on, adds the `stream` cause and installs the block if it isn't there already. If a network wake is already blocking, the cause joins it and the block keeps its start time.
+- While streaming, Steam controller input is ignored (logged once per stream). Physical evdev input and the TV remote still end the block as before.
+- The stream ending removes its cause. If no cause is left, the block comes off **without** waking the TV: whoever is watching the TV keeps what they were watching. If a network wake is still a cause, the block stays until someone sits down.
+- Turning the stream guard or the wake guard off drops only its own cause.
+
+The causes are saved in the block record, so a restart on the same boot restores only the causes whose setting is still on.
+
 ### …it sleeps again while blocking
 
 The policy stays in place through the sleep, and the next wake decides again: another network wake keeps blocking, a person wake lifts it.
@@ -161,6 +174,7 @@ None of these are officially documented by Valve, so a SteamOS update could chan
 | `/sys/class/wakeup/*/{name,wakeup_count,event_count,device}`                                                               | `system.py` (`read_wakeup_sources`)        | Wakes show as unknown; the user can set sources by hand                                  |
 | logind's `PrepareForSleep` signal and delay locks                                                                          | `system.py` (`SleepHook`, `watch_sleep`)   | The clock check still catches wakes; the block is added just after waking                |
 | `SteamClient.Input.RegisterForControllerStateChanges` / `RegisterForControllerInputMessages`                               | `src/steam.ts`                             | Steam controllers don't end the block; buttons on other devices and **Restore** still do |
+| `SteamClient.RemotePlay.RegisterForSettingsChanges` (`strStreamingClientName`)                                             | `src/steam.ts` (`onStreamChanged`)         | Streams aren't noticed; the Guide button while streaming can switch the TV again         |
 
 ## Working on the code
 

@@ -36,7 +36,13 @@ TOGGLES = {
     # device (address 4), so a sleeping Apple TV or other player can't lose
     # its address to the Steam Machine. Independent of "enabled".
     "keepAddress4Free": True,
+    # Leave the TV alone while a Steam Link / Remote Play stream is running,
+    # however the machine woke. Independent of "enabled" (the wake guard).
+    "streamGuard": True,
 }
+
+# Why a block is in place: a network wake, a stream, or both.
+CAUSES = ("network", "stream")
 
 MAX_NAME = 200
 
@@ -86,7 +92,13 @@ def normalize_config(data) -> dict:
         boot_id = block.get("bootId")
         reason = block.get("reason")
         if since is not None and _name(boot_id) and _name(reason):
-            config["block"] = {"since": since, "bootId": boot_id, "reason": reason}
+            causes = block.get("causes")
+            if isinstance(causes, list):
+                causes = sorted({c for c in causes if c in CAUSES})
+            else:
+                causes = ["network"]  # records from before causes were saved
+            if causes:
+                config["block"] = {"since": since, "bootId": boot_id, "reason": reason, "causes": causes}
     return config
 
 

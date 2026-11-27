@@ -105,13 +105,37 @@ class CecAssistMachine(RuleBasedStateMachine):
         if was != "blocking":
             assert self.engine.state == was, "input changed the state while not blocking"
             assert self.host.wakes.count("plugin") == plugin_wakes, "input woke the TV while not blocking"
+        if kind == "steam" and self.engine.streaming:
+            # Found in use: a Steam Link controller's Guide button switched the TV.
+            assert self.engine.state == was, "streamed input changed the state"
+            assert self.host.wakes.count("plugin") == plugin_wakes, "streamed input woke the TV"
+
+    @rule(device=st.sampled_from(["iPhone", "steamdeck", ""]))
+    def stream(self, device):
+        was_causes = set(self.engine.causes)
+        was_streaming = self.engine.streaming
+        plugin_wakes = self.host.wakes.count("plugin")
+        install_fails = self.host.fail_install > 0
+        remove_fails = self.host.fail_remove > 0
+        self.do(self.engine.on_stream(device))
+        assert self.host.wakes.count("plugin") == plugin_wakes, "a stream starting or ending woke the TV"
+        new_stream = device and device != was_streaming
+        if new_stream and self.engine.config["streamGuard"] and self.host.cecd_running and not install_fails:
+            assert self.engine.state == "blocking", "a stream didn't block the TV wake"
+        if not device and was_causes == {"stream"} and not remove_fails:
+            assert self.engine.state == "idle", "the block outlived the stream"
 
     @rule(key=st.sampled_from(sorted(TOGGLES)), value=st.booleans())
     def set_setting(self, key, value):
         remove_fails = self.host.fail_remove > 0
         self.do(self.engine.set_setting(key, value))
         if key == "enabled" and not value and not remove_fails:
-            assert self.engine.state == "idle"
+            # The wake guard's own cause goes; a stream's block (its own switch) stays.
+            assert "network" not in self.engine.causes
+            if not self.engine.causes:
+                assert self.engine.state == "idle"
+        if key == "streamGuard" and not value and not remove_fails:
+            assert "stream" not in self.engine.causes
 
     @rule(name=st.sampled_from(SOURCES), mode=st.sampled_from(["", "remote", "person", "ignore"]))
     def override(self, name, mode):
@@ -187,14 +211,23 @@ class CecAssistMachine(RuleBasedStateMachine):
             assert not self.host.paused, "cecd left paused while idle"
 
     @invariant()
+    def blocking_has_a_cause(self):
+        if self.engine.state == "blocking" and not self.warned("release-failed"):
+            assert self.engine.causes, "blocking with no reason to"
+        if self.engine.state != "blocking":
+            assert not self.engine.causes
+
+    @invariant()
     def only_watches_while_blocking(self):
         if self.host.watching:
             assert self.engine.state == "blocking"
 
     @invariant()
     def never_blocks_when_off(self):
-        if not self.enabled:
+        if not self.enabled and not self.engine.config["streamGuard"]:
             assert self.engine.state != "blocking" or self.warned("release-failed")
+        if not self.enabled:
+            assert "network" not in self.engine.causes or self.warned("release-failed")
 
     @rule(fails=st.booleans())
     def address_fails(self, fails):

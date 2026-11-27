@@ -2,10 +2,12 @@
 
 **Fixes HDMI-CEC on the Steam Machine when it shares a TV.**
 
-CEC Assist is a [Decky Loader](https://decky.xyz) plugin for the Steam Machine. HDMI-CEC lets devices on one TV turn it on and switch its input, but SteamOS doesn't always play nicely with the rest of the setup. CEC Assist fixes two problems:
+CEC Assist is a [Decky Loader](https://decky.xyz) plugin for the Steam Machine. HDMI-CEC lets devices on one TV turn it on and switch its input, but SteamOS doesn't always play nicely with the rest of the setup. CEC Assist fixes three problems:
 
 - **Other players lose their remote control of the TV.** The Steam Machine can take the HDMI-CEC address of an Apple TV (or another player) while it sleeps. That player then drops off HDMI-CEC, and its remote can no longer switch the TV to it. CEC Assist keeps that address free.
 - **Network wakes take over the TV.** When the Steam Machine is woken over the network (Wake-on-LAN), for example to stream a game to a phone or another room, SteamOS turns the TV on and switches its input. CEC Assist's **wake guard** leaves the TV alone, and wakes it when someone picks up a controller.
+
+- **Streaming takes over the TV.** While you stream from the Steam Machine with Steam Link or Remote Play, pressing the Guide (Steam) button on the streaming controller switches the TV to the Steam Machine. CEC Assist's **stream guard** leaves the TV alone for as long as a stream is running.
 
 Wakes from a controller, the power button or the TV remote work exactly as before.
 
@@ -28,6 +30,12 @@ Wakes from a controller, the power button or the TV remote work exactly as befor
 - **Wakes the TV when someone sits down.** After a network wake, the first button press, a controller connecting, or Steam seeing controller input restores HDMI-CEC and turns the TV on. Remote Play and Moonlight input doesn't count.
 - **Nothing to set up.** It works out which devices are network cards from the device tree. If your machine reports wakes differently, you can tell it what a source means in the panel.
 
+### Stream guard
+
+- **Leave the TV alone while streaming** (on by default). Steam tells the plugin when a Steam Link or Remote Play stream starts and ends. While one is running, the TV wake and input switch are blocked the same way as after a network wake, and controller input that Steam sees doesn't end the block, because it may come from the streaming device.
+- **Ends with the stream.** When the stream stops, HDMI-CEC goes back to normal, without turning the TV on. A controller plugged into the Steam Machine still wakes the TV after the stream.
+- Moonlight and other non-Steam streaming apps aren't detected, because Steam doesn't know about them.
+
 ### Both
 
 - **Safe across restarts.** If Decky or the plugin restarts while blocking, it carries on. After a reboot, or when it's turned off, updated or uninstalled, HDMI-CEC is back to normal.
@@ -48,6 +56,7 @@ CEC Assist isn't in the Decky Plugin Store. Install it from a URL:
 There's nothing to do. Open **CEC Assist** in the Quick Access Menu to see:
 
 - **Sharing the TV:** the **Keep address 4 free** switch.
+- **Streaming:** the **Leave the TV alone while streaming** switch, and the device a stream is running to.
 - **Wake guard:** whether it's on, and whether it's currently leaving the TV alone. **Restore HDMI-CEC and wake the TV** ends that straight away.
 - **Wake guard: last wake:** what woke the machine last time and what each wakeup source counted as. If it got it wrong, pick what that source means: **Network**, **Person** or **Ignore**.
 - **Wake guard: wake the TV again when…:** which kinds of input end the block, and whether to turn the TV on then.
@@ -70,7 +79,7 @@ CEC Assist was called CEC Wake Guard before. Install CEC Assist first, then unin
 
 ### Good to know
 
-- **Steam controllers** are read by Steam itself, so the plugin learns about them from Steam (**Steam sees controller input**). If input streamed from another device ever ends the block, turn that off. Then press a button on the controller after turning it on, or use **Restore** in the panel.
+- **Steam controllers** are read by Steam itself, so the plugin learns about them from Steam (**Steam sees controller input**). Steam also reports a streaming device's controller this way, so this input is ignored while a Steam stream is running. If input from another device ever ends the block anyway, turn **Steam sees controller input** off. Then press a button on the controller after turning it on, or use **Restore** in the panel.
 - **When unsure, it wakes the TV.** If both a network card and a controller (or other input) moved, or neither did, it treats the wake as a person's. You can change the second case with **Leave the TV alone if unsure**.
 - **Also pause cecd** is a fallback for TVs that still switch input after a network wake. It pauses `cecd` while blocking, so the TV remote won't control Steam until the block ends.
 
@@ -95,7 +104,7 @@ For the wake guard: when the machine wakes, CEC Assist compares the kernel's wak
 
 ## Safety
 
-CEC Assist needs root, because blocking a D-Bus call means adding a policy file under `/etc/dbus-1`. It runs no programs except `busctl`, `systemd-inhibit` and `pgrep`, never uses a shell, writes only its settings file, that policy file and two `cecd` drop-ins in your home folder, and doesn't use the network. An automated check enforces all of this on every build. See [SECURITY.md](SECURITY.md).
+CEC Assist needs root, because blocking a D-Bus call means adding a policy file under `/etc/dbus-1`. Besides that, it listens to Steam's Remote Play status to know when a stream is running. It runs no programs except `busctl`, `systemd-inhibit` and `pgrep`, never uses a shell, writes only its settings file, that policy file and two `cecd` drop-ins in your home folder, and doesn't use the network. An automated check enforces all of this on every build. See [SECURITY.md](SECURITY.md).
 
 ## How this was made
 

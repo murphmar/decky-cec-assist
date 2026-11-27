@@ -784,3 +784,181 @@ def test_address_setting_that_fails_warns():
         assert engine.view()["warnings"] == []
 
     run(go())
+
+
+# ---- streaming ------------------------------------------------------------------
+
+
+def test_guide_button_on_a_steam_link_controller_doesnt_switch_the_tv():
+    """Found in use: WoL, then Steam Link from a phone, then its Guide button."""
+
+    async def go():
+        host, engine = await blocked()
+        await engine.on_stream("iPhone")
+        await engine.on_activity("steam", "Steam: controller 1 button")
+        assert engine.state == "blocking" and not host.tv_on and host.wakes == []
+        assert host.has_log("info", "Ignoring Steam: controller 1 button while streaming to iPhone")
+        # The stream ends: the network wake's block stays until someone's at the TV.
+        await engine.on_stream("")
+        assert engine.state == "blocking" and engine.causes == {"network"}
+        await engine.on_activity("steam", "Steam: controller 0 button")
+        assert engine.state == "idle" and host.wakes == ["plugin"]
+
+    run(go())
+
+
+def test_ignored_steam_input_is_logged_once_per_stream():
+    async def go():
+        host, engine = await blocked()
+        await engine.on_stream("iPhone")
+        for _ in range(5):
+            await engine.on_activity("steam", "Steam: controller 1 button")
+        assert sum("Ignoring" in m for _, m in host.logs) == 1
+
+    run(go())
+
+
+def test_stream_while_awake_leaves_the_tv_alone_and_ends_quietly():
+    async def go():
+        host, engine = await started()
+        await engine.on_stream("iPhone")
+        assert engine.state == "blocking" and engine.causes == {"stream"} and host.guard
+        assert host.toasts == ["TV left alone while streaming"]
+        assert host.last_saved["block"]["causes"] == ["stream"]
+        await engine.on_activity("steam", "Steam: controller 1 button")
+        assert engine.state == "blocking"
+        await engine.on_stream("")
+        assert engine.state == "idle" and not host.guard
+        assert host.wakes == []  # the TV is left as it is
+
+    run(go())
+
+
+def test_same_stream_reported_twice_changes_nothing():
+    async def go():
+        host, engine = await started()
+        await engine.on_stream("iPhone")
+        since = engine.since
+        host.time += 5000
+        await engine.on_stream("iPhone")
+        assert engine.since == since and host.toasts == ["TV left alone while streaming"]
+
+    run(go())
+
+
+def test_stream_guard_off():
+    async def go():
+        host, engine = await started({"streamGuard": False})
+        await engine.on_stream("iPhone")
+        assert engine.state == "idle"
+        # Streamed input still never counts as someone at the TV.
+        host, engine = await blocked({"streamGuard": False})
+        await engine.on_stream("iPhone")
+        assert engine.causes == {"network"}
+        await engine.on_activity("steam", "x")
+        assert engine.state == "blocking"
+
+    run(go())
+
+
+def test_physical_input_during_a_stream_still_wakes_the_tv():
+    async def go():
+        host, engine = await blocked()
+        await engine.on_stream("iPhone")
+        await engine.on_activity("button", "button on Xbox Wireless Controller")
+        assert engine.state == "idle" and host.wakes == ["plugin"]
+
+    run(go())
+
+
+def test_turning_guards_off_only_drops_their_own_cause():
+    async def go():
+        host, engine = await blocked()
+        await engine.on_stream("iPhone")
+        assert engine.causes == {"network", "stream"}
+        await engine.set_setting("enabled", False)
+        assert engine.state == "blocking" and engine.causes == {"stream"}
+        assert host.last_saved["block"]["causes"] == ["stream"]
+        await engine.set_setting("streamGuard", False)
+        assert engine.state == "idle" and not host.guard and not host.tv_on
+        await engine.set_setting("streamGuard", True)  # stream still running
+        assert engine.state == "blocking" and engine.causes == {"stream"}
+
+    run(go())
+
+
+def test_restart_during_a_stream():
+    async def go():
+        host, engine = await started()
+        await engine.on_stream("iPhone")
+        await engine.stop()
+        config = host.last_saved
+        engine2 = Engine(host, config)
+        await engine2.start()
+        assert engine2.state == "blocking" and engine2.causes == {"stream"}
+        # Steam reports right away that the stream is still running...
+        await engine2.on_stream("iPhone")
+        assert engine2.state == "blocking"
+        # ...or that it ended while the plugin wasn't running.
+        engine3 = Engine(host, config)
+        await engine3.start()
+        await engine3.on_stream("")
+        assert engine3.state == "idle" and not host.guard
+
+    run(go())
+
+
+def test_restart_keeps_only_the_causes_still_turned_on():
+    async def go():
+        host, engine = await blocked()
+        await engine.on_stream("iPhone")
+        config = dict(host.last_saved, enabled=False)
+        engine2 = Engine(host, config)
+        await engine2.start()
+        assert engine2.causes == {"stream"}
+        config = dict(host.last_saved, enabled=False, streamGuard=False)
+        host.guard = True
+        engine3 = Engine(host, config)
+        await engine3.start()
+        assert engine3.state == "idle" and not host.guard
+
+    run(go())
+
+
+def test_view_shows_the_stream():
+    async def go():
+        host, engine = await started()
+        await engine.on_stream("iPhone")
+        v = engine.view()
+        assert v["streaming"] == "iPhone" and v["causes"] == ["stream"]
+        await engine.on_stream(None)  # odd data from Steam counts as no stream
+        assert engine.view()["streaming"] == ""
+
+    run(go())
+
+
+def test_restore_during_a_stream_isnt_undone_by_the_same_stream():
+    async def go():
+        host, engine = await started()
+        await engine.on_stream("iPhone")
+        await engine.release_now()
+        await engine.on_stream("iPhone")  # Steam reporting the same stream again
+        assert engine.state == "idle"
+        await engine.on_stream("")
+        await engine.on_stream("steamdeck")  # a new stream
+        assert engine.state == "blocking"
+
+    run(go())
+
+
+def test_turning_off_retries_a_block_that_couldnt_be_removed():
+    async def go():
+        host, engine = await started()
+        host.fail_remove = 2
+        await sleep_and_wake(engine, host, BY_CONTROLLER)
+        await engine.release_now()
+        assert engine.state == "blocking" and not engine.causes
+        await engine.set_setting("enabled", False)
+        assert engine.state == "idle" and not host.guard
+
+    run(go())

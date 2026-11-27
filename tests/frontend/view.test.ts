@@ -8,6 +8,7 @@ import {
   formatDuration,
   sourceDetail,
   statusText,
+  streamText,
   wakeDetail,
   wakeTitle,
 } from "../../src/view";
@@ -23,6 +24,7 @@ const config: Config = {
   releaseOnSteamInput: true,
   pauseCecd: false,
   keepAddress4Free: true,
+  streamGuard: true,
   sourceOverrides: {},
   block: null,
 };
@@ -40,6 +42,8 @@ function view(over: Partial<ViewState> = {}): ViewState {
     cecd: { bus: "system", pid: 812 },
     guardInstalled: false,
     sleepHook: true,
+    streaming: "",
+    causes: [],
     warnings: [],
     ...over,
   };
@@ -121,5 +125,13 @@ describe("formatting", () => {
     expect(cecdText(view())).toBe("cecd on the system bus (pid 812)");
     expect(cecdText(view({ cecd: { bus: "user", pid: null } }))).toBe("cecd on the user bus");
     expect(cecdText(view({ cecd: null }))).toBe("cecd not found");
+  });
+});
+
+describe("streamText", () => {
+  it("describes the stream", () => {
+    expect(streamText(view())).toBe("Not streaming");
+    expect(streamText(view({ streaming: "iPhone", causes: ["stream"] }))).toBe("Streaming to iPhone: TV left alone");
+    expect(streamText(view({ streaming: "iPhone", causes: ["network"] }))).toBe("Streaming to iPhone");
   });
 });

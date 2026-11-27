@@ -180,6 +180,13 @@ def test_frontend_methods(main, fake, decky):
         assert (await plugin.wake_tv_now())["ok"]
         await plugin.simulate_network_wake()
         assert (await plugin.release_now())["state"] == "idle"
+        await plugin.set_streaming("iPhone")
+        state = await plugin.get_state()
+        assert state["streaming"] == "iPhone" and state["state"] == "blocking"
+        await plugin.steam_input("Steam: controller 1 button 0")
+        assert (await plugin.get_state())["state"] == "blocking"  # streamed input ignored
+        await plugin.set_streaming("")
+        assert (await plugin.get_state())["state"] == "idle"
         await plugin.log("warning", "hello")
         await plugin.log("bogus", "hi")
         await plugin._unload()

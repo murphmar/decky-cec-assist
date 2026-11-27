@@ -29,7 +29,7 @@ export function onControllerButton(cb: (what: string) => void): () => void {
             const before = last.get(index);
             last.set(index, buttons);
             if (buttons !== "0" && buttons !== before) {
-              cb("controller button");
+              cb(`controller ${index} button`);
               return;
             }
           }
@@ -50,7 +50,7 @@ export function onControllerButton(cb: (what: string) => void): () => void {
           if (Array.isArray(first)) {
             if (first.some((m: any) => m?.bS === true || m?.bPressed === true)) cb("controller input");
           } else if (args[2] === true) {
-            cb("controller input");
+            cb(`controller ${Number(first)} button ${Number(args[1])}`);
           }
         }),
       );
@@ -66,6 +66,31 @@ export function onControllerButton(cb: (what: string) => void): () => void {
       } catch {
         /* ignore */
       }
+    }
+  };
+}
+
+/**
+ * Calls `cb` with the name of the device Steam is streaming to (Steam Link,
+ * Remote Play), or "" when nothing is streaming: once straight away, then on
+ * every change. Returns an unregister function. Same API as Gaugeshift uses.
+ */
+export function onStreamChanged(cb: (client: string) => void): () => void {
+  const remotePlay = typeof SteamClient === "undefined" ? undefined : SteamClient?.RemotePlay;
+  if (typeof remotePlay?.RegisterForSettingsChanges !== "function") return () => {};
+  let handle: any;
+  try {
+    handle = remotePlay.RegisterForSettingsChanges((s: any) => {
+      cb(typeof s?.strStreamingClientName === "string" ? s.strStreamingClientName : "");
+    });
+  } catch {
+    return () => {};
+  }
+  return () => {
+    try {
+      handle?.unregister?.();
+    } catch {
+      /* ignore */
     }
   };
 }

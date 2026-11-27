@@ -36,6 +36,7 @@ export interface Settings {
   releaseOnSteamInput: boolean;
   pauseCecd: boolean;
   keepAddress4Free: boolean;
+  streamGuard: boolean;
 }
 
 export type SettingKey = keyof Settings;
@@ -56,6 +57,10 @@ export interface ViewState {
   cecd: { bus: string; pid: number | null } | null;
   guardInstalled: boolean;
   sleepHook: boolean;
+  /** Device Steam is streaming to, or "". */
+  streaming: string;
+  /** Why the TV is being left alone: "network" and/or "stream". */
+  causes: string[];
   warnings: { kind: string; message: string }[];
 }
 
@@ -84,6 +89,12 @@ export function statusText(v: ViewState): string {
     default:
       return "On: the TV is left alone after network wakes";
   }
+}
+
+export function streamText(v: ViewState): string {
+  if (!v.streaming) return "Not streaming";
+  if (v.causes.includes("stream")) return `Streaming to ${v.streaming}: TV left alone`;
+  return `Streaming to ${v.streaming}`;
 }
 
 export function wakeTitle(w: WakeReport): string {

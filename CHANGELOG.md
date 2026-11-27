@@ -24,6 +24,7 @@ First version. Developed as **CEC Wake Guard** and renamed before release, as th
   - warnings when something isn't working.
 - Picks up an active block again after Decky or the plugin restarts on the same boot; cleans up after a reboot or crash.
 - **Keep address 4 free** (on by default): registers the Steam Machine on HDMI-CEC as a recording device (address 1) instead of a playback device (address 4), so it can't take the address of an Apple TV or other player while it sleeps. That had left the Apple TV's remote unable to switch the TV.
+- **Leave the TV alone while streaming** (on by default): while a Steam Link or Remote Play stream is running, the TV wake and input switch are blocked, and Steam controller input (which includes the streaming device's controller) doesn't end the block. Pressing Guide on a phone streaming with Steam Link had switched the TV to the Steam Machine. The block ends with the stream, without waking the TV. Moonlight and other non-Steam streams aren't detected.
 - **Also pause cecd** option, for TVs that still switch input.
 - About 160 automated tests:
   - the engine's scenarios;
