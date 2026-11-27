@@ -559,5 +559,5 @@ CECD_MISSING = "HDMI-CEC seems to be off, so there's nothing to do. Check that i
 GUARD_FAILED = "Couldn't keep the TV from waking. It may turn on after network wakes and while streaming."
 GUARD_INEFFECTIVE = "The self-test failed, so the TV may still wake. A SteamOS update may have changed something."
 RELEASE_FAILED = "The TV can't be woken right now. Press Turn the TV on to try again."
-ADDRESS_FAILED = "Couldn't keep other players' remotes working. An Apple TV's remote may stop switching the TV."
+ADDRESS_FAILED = "Couldn't stop interfering with other players. An Apple TV's remote may stop switching the TV."
 NO_SLEEP_HOOK = "Couldn't hook into sleep. Network wakes are still caught, just a moment later."

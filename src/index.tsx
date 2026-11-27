@@ -209,8 +209,8 @@ function Content() {
         <Toggle
           v={v}
           k="keepAddress4Free"
-          label="Keep other players' remotes working"
-          description="Stops the Steam Machine taking an Apple TV's (or other player's) HDMI-CEC spot, so that player's remote can still switch the TV."
+          label="Don't interfere with other players"
+          description="Your Apple TV or other media player keeps working with the TV as usual."
         />
       </PanelSection>
 

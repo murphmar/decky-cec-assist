@@ -33,7 +33,7 @@ There's nothing to set up. Open **CEC Assist** in the Quick Access Menu to see:
 - **Settings**, all on by default:
   - **Don't turn on the TV for network wakes**
   - **Don't switch the TV while streaming**
-  - **Keep other players' remotes working**
+  - **Don't interfere with other players**
 - **Troubleshooting**, for when something isn't right. It shows what woke the Steam Machine last time, and has a few extra options, a self-test, and buttons to try things out.
 
 ### Checking it works
@@ -62,11 +62,11 @@ The panel shows a warning when something isn't working:
 | The self-test failed                         | A SteamOS update may have changed how HDMI-CEC works. Please [open an issue](https://github.com/murphmar/decky-cec-assist/issues/new/choose). |
 | The TV can't be woken right now              | Press **Turn the TV on**. CEC Assist also tries again on the next wake and the next start.                                                    |
 | Couldn't hook into sleep                     | Nothing. Network wakes are still caught, just a moment after waking.                                                                          |
-| Couldn't keep other players' remotes working | Restart the Steam Machine. Until then an Apple TV's remote may stop switching the TV.                                                         |
+| Couldn't stop interfering with other players | Restart the Steam Machine. Until then an Apple TV's remote may stop switching the TV.                                                         |
 
 ## How it works
 
-**Keep other players' remotes working** adds a one-line drop-in to `cecd`'s config, `logical_address = "record"`, so `cecd` registers as a recording device (address 1).
+**Don't interfere with other players** adds a one-line drop-in to `cecd`'s config, `logical_address = "record"`, so `cecd` registers as a recording device (address 1).
 
 For the wake guard: when the machine wakes, CEC Assist compares the kernel's wakeup counters with how they were before it slept. If a network device woke it, it blocks the TV wake in both places SteamOS does it: a D-Bus policy refuses `steamos-manager`'s `Wake` request to `cecd`, and a small drop-in config turns off `cecd`'s own wake-the-TV and sleep-when-the-TV-is-off settings. Nothing else about HDMI-CEC changes, and your Steam settings stay as they are. When someone uses the machine, it removes both and wakes the TV itself. While a Steam stream runs, the panel tells the backend, which puts the same block in place and ignores Steam's controller input until the stream ends.
 
