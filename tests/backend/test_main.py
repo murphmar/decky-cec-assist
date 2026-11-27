@@ -164,6 +164,25 @@ def test_clock_loop_catches_a_missed_logind_signal(main, fake):
     asyncio.run(go())
 
 
+def test_clock_loop_looks_for_a_missing_cecd(main, fake, monkeypatch):
+    async def go():
+        monkeypatch.setattr(main, "CECD_RETRY_S", 0.0)
+        plugin = main.Plugin()
+        await plugin._main()
+        calls = []
+
+        async def check():
+            calls.append(1)
+
+        plugin.engine.cecd = None
+        monkeypatch.setattr(plugin.engine, "check_cecd", check)
+        await asyncio.sleep(0.6)
+        assert calls
+        await plugin._unload()
+
+    asyncio.run(go())
+
+
 def test_frontend_methods(main, fake, decky):
     async def go():
         plugin = main.Plugin()

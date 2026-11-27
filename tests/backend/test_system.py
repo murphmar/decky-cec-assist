@@ -355,10 +355,12 @@ def test_override_without_a_user(policy_dirs, monkeypatch):
     assert cecd.wakes_tv()
 
 
-def test_override_reload_needs_cecd(policy_dirs, home, monkeypatch):
+def test_override_before_cecd_starts_needs_no_reload(policy_dirs, home, monkeypatch):
+    # At boot cecd may not be running yet; it reads the drop-in when it starts.
     monkeypatch.setattr(system.glob, "glob", lambda pattern: [])
     cecd = system.Cecd("deck", FakeRunner(cecd_bus=None))
-    assert not cecd.install_override()
+    assert cecd.install_override() and cecd.override_installed()
+    assert cecd.remove_override() and not cecd.override_installed()
 
 
 def test_override_that_cant_be_removed(policy_dirs, home, monkeypatch):

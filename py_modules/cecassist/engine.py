@@ -308,13 +308,30 @@ class Engine:
     def _clear(self, kind: str) -> None:
         self.warnings.pop(kind, None)
 
+    async def check_cecd(self) -> None:
+        """Looks for cecd again if it was missing, e.g. when the plugin starts before it at boot."""
+        await self._run(self._check_cecd)
+
+    async def _check_cecd(self) -> None:
+        if self.cecd:
+            return
+        self.cecd = await self.host.find_cecd()
+        if not self.cecd:
+            return
+        self._clear("cecd-missing")
+        self.host.log("info", f"cecd appeared on the {self.cecd['bus']} bus (pid {self.cecd.get('pid')})")
+        if self.state == "idle" and "release-failed" in self.warnings:
+            if not self.host.guard_installed() or await self.host.remove_guard():
+                self._clear("release-failed")
+        await self._update_address()
+
     async def _start(self) -> None:
         self.cecd = await self.host.find_cecd()
         if self.cecd:
             self.host.log("info", f"cecd found on the {self.cecd['bus']} bus (pid {self.cecd.get('pid')})")
         else:
             self._warn("cecd-missing", CECD_MISSING)
-            self.host.log("warning", "cecd not found on D-Bus")
+            self.host.log("warning", "cecd not found on D-Bus yet; checking again every few seconds")
 
         block = self.config["block"]
         wanted = {"network": self.config["enabled"], "stream": self.config["streamGuard"]}

@@ -417,7 +417,8 @@ class Cecd:
 
     def _reload_cecd(self) -> bool:
         if not self.bus and not self.find():
-            return False
+            # Not running (yet): it reads its config when it starts.
+            return True
         return self._busctl(self.bus, self.uid, "call", CEC_DEST, CEC_PATH, CEC_CONFIG_IFACE, "Reload").returncode == 0
 
     def install_override(self) -> bool:

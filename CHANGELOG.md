@@ -22,6 +22,7 @@ First version.
   - warnings in plain language when something isn't working;
   - **Troubleshooting**, hidden until opened: **Last wake** with what each wakeup source counted as and a choice to override it, what turns the TV on after a network wake, extra options, **Run self-test**, **Act as if woken over the network** and **Turn the TV on now**.
 - Picks up an active block again after Decky or the plugin restarts on the same boot; cleans up after a reboot or crash.
+- Copes with starting before Valve's CEC service at boot: it keeps looking for it, then finishes cleaning up. Seen on hardware, where the plugin started a second before `cecd` and showed two false warnings until the next restart.
 - **Don't interfere with other players** (on by default): registers the Steam Machine on HDMI-CEC as a recording device (address 1) instead of a playback device (address 4), so it can't take the address of an Apple TV or other player while it sleeps. That had left the Apple TV's remote unable to switch the TV.
 - **Don't switch the TV while streaming** (on by default): while a Steam Link or Remote Play stream is running, the TV wake and input switch are blocked, and Steam controller input (which includes the streaming device's controller) doesn't end the block. Pressing Guide on a phone streaming with Steam Link had switched the TV to the Steam Machine. The block ends with the stream, without waking the TV. Moonlight and other non-Steam streams aren't detected.
 - **Pause HDMI-CEC while leaving the TV alone** option, for TVs that still switch input.

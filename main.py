@@ -27,6 +27,9 @@ from cecassist.engine import Engine
 
 import decky
 
+# How often to look for cecd while it's missing, e.g. at boot.
+CECD_RETRY_S = 5.0
+
 
 class SystemHost:
     """The engine's ``Host``: the real machine, through ``cecassist.system``."""
@@ -165,7 +168,7 @@ class Plugin:
         await self.engine.on_resume(await asyncio.to_thread(system.read_wakeup_sources), slept)
 
     async def _clock_loop(self) -> None:
-        last_snapshot = 0.0
+        last_snapshot = last_cecd_check = 0.0
         while True:
             try:
                 await asyncio.sleep(0.25)
@@ -174,6 +177,10 @@ class Plugin:
                 elif time.monotonic() - last_snapshot > 1.0:
                     self.engine.note_snapshot(await asyncio.to_thread(system.read_wakeup_sources))
                     last_snapshot = time.monotonic()
+                if self.engine.cecd is None and time.monotonic() - last_cecd_check > CECD_RETRY_S:
+                    # At boot the plugin can start before cecd does.
+                    last_cecd_check = time.monotonic()
+                    await self.engine.check_cecd()
             except asyncio.CancelledError:
                 raise
             except Exception as exc:  # keep watching whatever happens

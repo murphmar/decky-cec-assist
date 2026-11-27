@@ -626,6 +626,52 @@ def test_cecd_missing_at_start_warns():
     run(go())
 
 
+def test_cecd_starting_after_the_plugin_is_picked_up():
+    async def go():
+        host = FakeHost()
+        host.cecd_running = False
+        host, engine = await started(host=host)
+        await engine.check_cecd()
+        assert engine.view()["cecd"] is None  # still not there
+        host.cecd_running = True
+        await engine.check_cecd()
+        assert engine.view()["cecd"] and engine.view()["warnings"] == []
+        assert host.has_log("info", "cecd appeared")
+        await engine.check_cecd()  # nothing more to do
+
+    run(go())
+
+
+def test_cecd_appearing_retries_a_leftover_block():
+    async def go():
+        host = FakeHost()
+        host.cecd_running = False
+        host.guard = True  # left behind by a reboot
+        host.fail_remove = 1
+        host, engine = await started(host=host)
+        kinds = {w["kind"] for w in engine.view()["warnings"]}
+        assert kinds == {"cecd-missing", "release-failed"} and engine.state == "idle"
+        host.cecd_running = True
+        await engine.check_cecd()
+        assert engine.view()["warnings"] == [] and not host.guard
+
+    run(go())
+
+
+def test_cecd_appearing_keeps_a_block_that_still_wont_come_off():
+    async def go():
+        host = FakeHost()
+        host.cecd_running = False
+        host.guard = True
+        host.fail_remove = 2
+        host, engine = await started(host=host)
+        host.cecd_running = True
+        await engine.check_cecd()
+        assert {w["kind"] for w in engine.view()["warnings"]} == {"release-failed"}
+
+    run(go())
+
+
 def test_restart_while_blocking_keeps_blocking():
     async def go():
         host, engine = await blocked()
